@@ -56,4 +56,21 @@ for label,f in [("round1","d030_two_rounds/summary_original.json"),("round2","d0
             if run["status"]=="ok":
                 out[f"d030_{label}_{case['case']}_{mode}_wall_s"]=run["wall_s"]
 
+
+# Per-model values and pooled average
+pooled_c=pooled_m=pooled_n=0
+for i,r in enumerate(d["runs"]):
+    ca=r["cert"]["accuracy"]["test"]["accuracy"]*100
+    ma=r["magnitude_matched"]["accuracy"]["test"]["accuracy"]*100
+    n=len(r["cert"]["accuracy"]["test"]["pred"])
+    out[f"d010_model{i}_cert_percent"]=ca
+    out[f"d010_model{i}_mag_percent"]=ma
+    out[f"d010_model{i}_diff_pp"]=ca-ma
+    pooled_c+=ca/100*n; pooled_m+=ma/100*n; pooled_n+=n
+out["d010_pooled_cert_percent"]=pooled_c/pooled_n*100
+out["d010_pooled_mag_percent"]=pooled_m/pooled_n*100
+out["counterexample_critical_t"]=0.75
+out["counterexample_cells_before"]=3
+out["counterexample_cells_after"]=4
+
 print(json.dumps(out, indent=2))
