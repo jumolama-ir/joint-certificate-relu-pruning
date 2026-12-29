@@ -1,0 +1,140 @@
+{
+  "new-BreastCancer_12d_1201_2x1.json": {
+    "widths": [
+      2,
+      1
+    ],
+    "boxEverActive": [
+      [
+        true,
+        true
+      ],
+      [
+        true
+      ]
+    ],
+    "boxSwitching": [
+      [
+        true,
+        true
+      ],
+      [
+        true
+      ]
+    ],
+    "activeWidth": [
+      2,
+      1
+    ],
+    "switchingWidth": [
+      2,
+      1
+    ],
+    "masks": 6,
+    "nnzInput": 12
+  },
+  "new-BreastCancer_9d_1181_2x2.json": {
+    "widths": [
+      2,
+      2
+    ],
+    "boxEverActive": [
+      [
+        true,
+        true
+      ],
+      [
+        true,
+        true
+      ]
+    ],
+    "boxSwitching": [
+      [
+        true,
+        true
+      ],
+      [
+        true,
+        true
+      ]
+    ],
+    "activeWidth": [
+      2,
+      2
+    ],
+    "switchingWidth": [
+      2,
+      2
+    ],
+    "masks": 8,
+    "nnzInput": 9
+  },
+  "new-Wine_10d_1187_2x1.json": {
+    "widths": [
+      2,
+      1
+    ],
+    "boxEverActive": [
+      [
+        true,
+        true
+      ],
+      [
+        true
+      ]
+    ],
+    "boxSwitching": [
+      [
+        true,
+        true
+      ],
+      [
+        true
+      ]
+    ],
+    "activeWidth": [
+      2,
+      1
+    ],
+    "switchingWidth": [
+      2,
+      1
+    ],
+    "masks": 6,
+    "nnzInput": 10
+  },
+  "new-Wine_11d_1193_2x1.json": {
+    "widths": [
+      2,
+      1
+    ],
+    "boxEverActive": [
+      [
+        true,
+        true
+      ],
+      [
+        true
+      ]
+    ],
+    "boxSwitching": [
+      [
+        true,
+        true
+      ],
+      [
+        true
+      ]
+    ],
+    "activeWidth": [
+      2,
+      1
+    ],
+    "switchingWidth": [
+      2,
+      1
+    ],
+    "masks": 7,
+    "nnzInput": 11
+  }
+}

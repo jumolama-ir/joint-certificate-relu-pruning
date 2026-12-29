@@ -1,0 +1,25 @@
+{
+  "templates": 120,
+  "geometryTests": 636,
+  "paths": 45,
+  "stats": {
+    "lift_static_calls": 43,
+    "lift_static_vertices": 372,
+    "clip_edge_tests": 995,
+    "clip_intersections": 925,
+    "lift_build_ms": 22.027363000000236,
+    "lift_calls": 77,
+    "lift_vertices": 1552,
+    "d030t_vertex_evals": 1552,
+    "compact_candidate_pairs": 2636,
+    "compact_rank_elided": 2422,
+    "lift_edges": 2539,
+    "d030t_edges": 1412,
+    "d030t_vector_builds": 1090,
+    "lift_trajectories": 1329,
+    "lift_slice_ms": 30.423196999999803,
+    "d030t_vector_avoids": 322,
+    "indexed_intersections": 1127,
+    "stream_clip_calls": 35
+  }
+}

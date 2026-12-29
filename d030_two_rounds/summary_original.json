@@ -1,0 +1,305 @@
+{
+  "planned": 12,
+  "recorded": 12,
+  "status": {
+    "ok": 10,
+    "timeout": 2,
+    "error": 0
+  },
+  "cases": [
+    {
+      "case": "new-BreastCancer_9d_1181_2x2",
+      "runs": {
+        "B": {
+          "case": "new-BreastCancer_9d_1181_2x2",
+          "mode": "B",
+          "limit_s": 75,
+          "status": "ok",
+          "ms": 13702.370848,
+          "prune_ms": 7298.2301210000005,
+          "tune_ms": 5453.856986999999,
+          "verify_ms": 950.2837400000008,
+          "rss": 462331904,
+          "prune": 1,
+          "tune": 1,
+          "initial": 22,
+          "remaining": 21,
+          "test": 111,
+          "ref_test": 111,
+          "test_n": 114,
+          "changed": 0,
+          "wall_s": 13.790080318000008
+        },
+        "R": {
+          "case": "new-BreastCancer_9d_1181_2x2",
+          "mode": "R",
+          "limit_s": 75,
+          "status": "ok",
+          "ms": 13999.883596000001,
+          "prune_ms": 7662.912404,
+          "tune_ms": 5386.970297,
+          "verify_ms": 950.000895000001,
+          "rss": 451121152,
+          "prune": 1,
+          "tune": 1,
+          "initial": 22,
+          "remaining": 21,
+          "test": 111,
+          "ref_test": 111,
+          "test_n": 114,
+          "changed": 0,
+          "wall_s": 14.096338444999986
+        },
+        "T": {
+          "case": "new-BreastCancer_9d_1181_2x2",
+          "mode": "T",
+          "limit_s": 75,
+          "status": "ok",
+          "ms": 13134.014352000002,
+          "prune_ms": 7088.300841,
+          "tune_ms": 5080.551477000001,
+          "verify_ms": 965.1620340000009,
+          "rss": 459948032,
+          "prune": 1,
+          "tune": 1,
+          "initial": 22,
+          "remaining": 21,
+          "test": 111,
+          "ref_test": 111,
+          "test_n": 114,
+          "changed": 0,
+          "wall_s": 13.234991162999961
+        }
+      },
+      "exact_match": true,
+      "trajectory": {
+        "d030t_vertex_evals": 140592,
+        "d030t_edges": 322818,
+        "d030t_vector_builds": 133001,
+        "d030t_vector_avoids": 189817
+      }
+    },
+    {
+      "case": "new-Wine_10d_1187_2x1",
+      "runs": {
+        "T": {
+          "case": "new-Wine_10d_1187_2x1",
+          "mode": "T",
+          "limit_s": 120,
+          "status": "ok",
+          "ms": 26257.076942,
+          "prune_ms": 18726.346015000003,
+          "tune_ms": 5382.932686,
+          "verify_ms": 2147.798240999997,
+          "rss": 641314816,
+          "prune": 1,
+          "tune": 1,
+          "initial": 22,
+          "remaining": 21,
+          "test": 36,
+          "ref_test": 36,
+          "test_n": 36,
+          "changed": 0,
+          "wall_s": 26.381602466000004
+        },
+        "B": {
+          "case": "new-Wine_10d_1187_2x1",
+          "mode": "B",
+          "limit_s": 120,
+          "status": "ok",
+          "ms": 29314.946807,
+          "prune_ms": 20855.663577,
+          "tune_ms": 6259.629078000002,
+          "verify_ms": 2199.654151999999,
+          "rss": 657596416,
+          "prune": 1,
+          "tune": 1,
+          "initial": 22,
+          "remaining": 21,
+          "test": 36,
+          "ref_test": 36,
+          "test_n": 36,
+          "changed": 0,
+          "wall_s": 29.42086200199998
+        },
+        "R": {
+          "case": "new-Wine_10d_1187_2x1",
+          "mode": "R",
+          "limit_s": 120,
+          "status": "ok",
+          "ms": 30755.397516,
+          "prune_ms": 22586.996849,
+          "tune_ms": 5958.538187999999,
+          "verify_ms": 2209.862479000003,
+          "rss": 662028288,
+          "prune": 1,
+          "tune": 1,
+          "initial": 22,
+          "remaining": 21,
+          "test": 36,
+          "ref_test": 36,
+          "test_n": 36,
+          "changed": 0,
+          "wall_s": 30.901068450000025
+        }
+      },
+      "exact_match": true,
+      "trajectory": {
+        "d030t_vertex_evals": 219480,
+        "d030t_edges": 517821,
+        "d030t_vector_builds": 193056,
+        "d030t_vector_avoids": 324765
+      }
+    },
+    {
+      "case": "new-Wine_11d_1193_2x1",
+      "runs": {
+        "R": {
+          "case": "new-Wine_11d_1193_2x1",
+          "mode": "R",
+          "limit_s": 180,
+          "status": "ok",
+          "ms": 46029.65635699999,
+          "prune_ms": 34030.50828,
+          "tune_ms": 8562.217616999995,
+          "verify_ms": 3436.930459999996,
+          "rss": 740347904,
+          "prune": 1,
+          "tune": 1,
+          "initial": 23,
+          "remaining": 22,
+          "test": 36,
+          "ref_test": 36,
+          "test_n": 36,
+          "changed": 0,
+          "wall_s": 46.16316935499998
+        },
+        "T": {
+          "case": "new-Wine_11d_1193_2x1",
+          "mode": "T",
+          "limit_s": 180,
+          "status": "ok",
+          "ms": 44042.863025,
+          "prune_ms": 33080.460415,
+          "tune_ms": 7231.639094999999,
+          "verify_ms": 3730.7635149999987,
+          "rss": 747511808,
+          "prune": 1,
+          "tune": 1,
+          "initial": 23,
+          "remaining": 22,
+          "test": 36,
+          "ref_test": 36,
+          "test_n": 36,
+          "changed": 0,
+          "wall_s": 44.19206958000001
+        },
+        "B": {
+          "case": "new-Wine_11d_1193_2x1",
+          "mode": "B",
+          "limit_s": 180,
+          "status": "ok",
+          "ms": 47673.251452,
+          "prune_ms": 35469.967753,
+          "tune_ms": 8753.874646000004,
+          "verify_ms": 3449.4090529999958,
+          "rss": 807342080,
+          "prune": 1,
+          "tune": 1,
+          "initial": 23,
+          "remaining": 22,
+          "test": 36,
+          "ref_test": 36,
+          "test_n": 36,
+          "changed": 0,
+          "wall_s": 47.857821263999995
+        }
+      },
+      "exact_match": true,
+      "trajectory": {
+        "d030t_vertex_evals": 245554,
+        "d030t_edges": 681863,
+        "d030t_vector_builds": 221680,
+        "d030t_vector_avoids": 460183
+      }
+    },
+    {
+      "case": "new-BreastCancer_12d_1201_2x1",
+      "runs": {
+        "B": {
+          "case": "new-BreastCancer_12d_1201_2x1",
+          "mode": "B",
+          "limit_s": 180,
+          "status": "timeout",
+          "checkpoint": true,
+          "wall_s": 180.14818081300007
+        },
+        "T": {
+          "case": "new-BreastCancer_12d_1201_2x1",
+          "mode": "T",
+          "limit_s": 180,
+          "status": "ok",
+          "ms": 174289.61061,
+          "prune_ms": 98247.610703,
+          "tune_ms": 66284.61842500001,
+          "verify_ms": 9757.381481999997,
+          "rss": 1528713216,
+          "prune": 1,
+          "tune": 1,
+          "initial": 26,
+          "remaining": 25,
+          "test": 107,
+          "ref_test": 107,
+          "test_n": 114,
+          "changed": 0,
+          "wall_s": 174.47244361000003
+        },
+        "R": {
+          "case": "new-BreastCancer_12d_1201_2x1",
+          "mode": "R",
+          "limit_s": 180,
+          "status": "timeout",
+          "checkpoint": false,
+          "wall_s": 180.16856820700002
+        }
+      },
+      "exact_match": false,
+      "trajectory": {
+        "d030t_vertex_evals": 861694,
+        "d030t_edges": 3668400,
+        "d030t_vector_builds": 969019,
+        "d030t_vector_avoids": 2699381
+      }
+    }
+  ],
+  "B_R": {
+    "n": 3,
+    "baseline_s": 91.06876358399998,
+    "new_s": 91.16057624999999,
+    "wall_reduction": -0.0010081685792882045,
+    "wall_wins": 1,
+    "rss_wins": 2,
+    "rss_reduction": 0.03421994386133942,
+    "per_model_geomean_speedup": 0.9884011148397585
+  },
+  "B_T": {
+    "n": 3,
+    "baseline_s": 91.06876358399998,
+    "new_s": 83.80866320899997,
+    "wall_reduction": 0.07972108206238504,
+    "wall_wins": 3,
+    "rss_wins": 3,
+    "rss_reduction": 0.03511459988140564,
+    "per_model_geomean_speedup": 1.0796143486919159
+  },
+  "R_T": {
+    "n": 3,
+    "baseline_s": 91.16057624999999,
+    "new_s": 83.80866320899997,
+    "wall_reduction": 0.08064794391863028,
+    "wall_wins": 3,
+    "rss_wins": 1,
+    "rss_reduction": 0.0009263558657891524,
+    "per_model_geomean_speedup": 1.092283620974006
+  }
+}

@@ -1,0 +1,288 @@
+{
+  "planned": 12,
+  "recorded": 12,
+  "status": {
+    "ok": 9,
+    "timeout": 3,
+    "error": 0
+  },
+  "cases": [
+    {
+      "case": "new-BreastCancer_9d_1181_2x2",
+      "runs": {
+        "B": {
+          "case": "new-BreastCancer_9d_1181_2x2",
+          "mode": "B",
+          "limit_s": 75,
+          "status": "ok",
+          "ms": 24067.571525,
+          "prune_ms": 13167.523829000002,
+          "tune_ms": 9158.700454999998,
+          "verify_ms": 1741.3472409999995,
+          "rss": 500940800,
+          "prune": 1,
+          "tune": 1,
+          "initial": 22,
+          "remaining": 21,
+          "test": 111,
+          "ref_test": 111,
+          "test_n": 114,
+          "changed": 0,
+          "wall_s": 24.256127220000053
+        },
+        "R": {
+          "case": "new-BreastCancer_9d_1181_2x2",
+          "mode": "R",
+          "limit_s": 75,
+          "status": "ok",
+          "ms": 24162.100899,
+          "prune_ms": 13335.871634,
+          "tune_ms": 9184.379697999999,
+          "verify_ms": 1641.8495670000011,
+          "rss": 486981632,
+          "prune": 1,
+          "tune": 1,
+          "initial": 22,
+          "remaining": 21,
+          "test": 111,
+          "ref_test": 111,
+          "test_n": 114,
+          "changed": 0,
+          "wall_s": 24.390475065999453
+        },
+        "T": {
+          "case": "new-BreastCancer_9d_1181_2x2",
+          "mode": "T",
+          "limit_s": 75,
+          "status": "ok",
+          "ms": 22256.452189999996,
+          "prune_ms": 12160.263675,
+          "tune_ms": 8394.696340999999,
+          "verify_ms": 1701.492173999999,
+          "rss": 499453952,
+          "prune": 1,
+          "tune": 1,
+          "initial": 22,
+          "remaining": 21,
+          "test": 111,
+          "ref_test": 111,
+          "test_n": 114,
+          "changed": 0,
+          "wall_s": 22.526676354999836
+        }
+      },
+      "exact_match": true,
+      "trajectory": {
+        "d030t_vertex_evals": 140592,
+        "d030t_edges": 322818,
+        "d030t_vector_builds": 133001,
+        "d030t_vector_avoids": 189817
+      }
+    },
+    {
+      "case": "new-Wine_10d_1187_2x1",
+      "runs": {
+        "T": {
+          "case": "new-Wine_10d_1187_2x1",
+          "mode": "T",
+          "limit_s": 120,
+          "status": "ok",
+          "ms": 42534.53849,
+          "prune_ms": 29901.764879,
+          "tune_ms": 8841.827286000003,
+          "verify_ms": 3790.946324999997,
+          "rss": 629604352,
+          "prune": 1,
+          "tune": 1,
+          "initial": 22,
+          "remaining": 21,
+          "test": 36,
+          "ref_test": 36,
+          "test_n": 36,
+          "changed": 0,
+          "wall_s": 42.84073284799979
+        },
+        "B": {
+          "case": "new-Wine_10d_1187_2x1",
+          "mode": "B",
+          "limit_s": 120,
+          "status": "ok",
+          "ms": 44353.988295,
+          "prune_ms": 31386.351511999997,
+          "tune_ms": 9357.973088000002,
+          "verify_ms": 3609.663695000003,
+          "rss": 672788480,
+          "prune": 1,
+          "tune": 1,
+          "initial": 22,
+          "remaining": 21,
+          "test": 36,
+          "ref_test": 36,
+          "test_n": 36,
+          "changed": 0,
+          "wall_s": 44.76234161800039
+        },
+        "R": {
+          "case": "new-Wine_10d_1187_2x1",
+          "mode": "R",
+          "limit_s": 120,
+          "status": "ok",
+          "ms": 44721.54673,
+          "prune_ms": 31867.9737,
+          "tune_ms": 9189.539174000005,
+          "verify_ms": 3664.033856000002,
+          "rss": 639594496,
+          "prune": 1,
+          "tune": 1,
+          "initial": 22,
+          "remaining": 21,
+          "test": 36,
+          "ref_test": 36,
+          "test_n": 36,
+          "changed": 0,
+          "wall_s": 45.136035633000574
+        }
+      },
+      "exact_match": true,
+      "trajectory": {
+        "d030t_vertex_evals": 219480,
+        "d030t_edges": 517821,
+        "d030t_vector_builds": 193056,
+        "d030t_vector_avoids": 324765
+      }
+    },
+    {
+      "case": "new-Wine_11d_1193_2x1",
+      "runs": {
+        "R": {
+          "case": "new-Wine_11d_1193_2x1",
+          "mode": "R",
+          "limit_s": 180,
+          "status": "ok",
+          "ms": 70448.804998,
+          "prune_ms": 52474.982908000005,
+          "tune_ms": 12465.051283,
+          "verify_ms": 5508.770807000001,
+          "rss": 730271744,
+          "prune": 1,
+          "tune": 1,
+          "initial": 23,
+          "remaining": 22,
+          "test": 36,
+          "ref_test": 36,
+          "test_n": 36,
+          "changed": 0,
+          "wall_s": 70.82410916699973
+        },
+        "T": {
+          "case": "new-Wine_11d_1193_2x1",
+          "mode": "T",
+          "limit_s": 180,
+          "status": "ok",
+          "ms": 64510.123908,
+          "prune_ms": 48075.248585999994,
+          "tune_ms": 11105.078433000002,
+          "verify_ms": 5329.796889000005,
+          "rss": 728645632,
+          "prune": 1,
+          "tune": 1,
+          "initial": 23,
+          "remaining": 22,
+          "test": 36,
+          "ref_test": 36,
+          "test_n": 36,
+          "changed": 0,
+          "wall_s": 64.96538944700023
+        },
+        "B": {
+          "case": "new-Wine_11d_1193_2x1",
+          "mode": "B",
+          "limit_s": 180,
+          "status": "ok",
+          "ms": 68575.116428,
+          "prune_ms": 50270.918293,
+          "tune_ms": 12538.510815999995,
+          "verify_ms": 5765.687318999997,
+          "rss": 767070208,
+          "prune": 1,
+          "tune": 1,
+          "initial": 23,
+          "remaining": 22,
+          "test": 36,
+          "ref_test": 36,
+          "test_n": 36,
+          "changed": 0,
+          "wall_s": 69.14690213499944
+        }
+      },
+      "exact_match": true,
+      "trajectory": {
+        "d030t_vertex_evals": 245554,
+        "d030t_edges": 681863,
+        "d030t_vector_builds": 221680,
+        "d030t_vector_avoids": 460183
+      }
+    },
+    {
+      "case": "new-BreastCancer_12d_1201_2x1",
+      "runs": {
+        "B": {
+          "case": "new-BreastCancer_12d_1201_2x1",
+          "mode": "B",
+          "limit_s": 180,
+          "status": "timeout",
+          "checkpoint": true,
+          "wall_s": 180.20428284599984
+        },
+        "T": {
+          "case": "new-BreastCancer_12d_1201_2x1",
+          "mode": "T",
+          "limit_s": 180,
+          "status": "timeout",
+          "checkpoint": true,
+          "wall_s": 180.2034764660002
+        },
+        "R": {
+          "case": "new-BreastCancer_12d_1201_2x1",
+          "mode": "R",
+          "limit_s": 180,
+          "status": "timeout",
+          "checkpoint": false,
+          "wall_s": 180.2415326170003
+        }
+      },
+      "exact_match": false,
+      "trajectory": {}
+    }
+  ],
+  "B_R": {
+    "n": 3,
+    "baseline_s": 138.16537097299988,
+    "new_s": 140.35061986599976,
+    "wall_reduction": -0.015816183734105982,
+    "wall_wins": 0,
+    "rss_wins": 3,
+    "rss_reduction": 0.04177556165657326,
+    "per_model_geomean_speedup": 0.9874779311202178
+  },
+  "B_T": {
+    "n": 3,
+    "baseline_s": 138.16537097299988,
+    "new_s": 130.33279864999986,
+    "wall_reduction": 0.05668983673579575,
+    "wall_wins": 3,
+    "rss_wins": 3,
+    "rss_reduction": 0.039435590492059136,
+    "per_model_geomean_speedup": 1.0619163559336218
+  },
+  "R_T": {
+    "n": 3,
+    "baseline_s": 140.35061986599976,
+    "new_s": 130.33279864999986,
+    "wall_reduction": 0.07137710703069533,
+    "wall_wins": 3,
+    "rss_wins": 2,
+    "rss_reduction": -0.0024419865230731475,
+    "per_model_geomean_speedup": 1.075382368018047
+  }
+}

@@ -1,0 +1,30 @@
+[
+  {
+    "case": "new-BreastCancer_9d_1181_2x2",
+    "accepted": 2,
+    "point_checks": 3410,
+    "test_n": 114,
+    "passed": true
+  },
+  {
+    "case": "new-Wine_10d_1187_2x1",
+    "accepted": 2,
+    "point_checks": 1060,
+    "test_n": 36,
+    "passed": true
+  },
+  {
+    "case": "new-Wine_11d_1193_2x1",
+    "accepted": 2,
+    "point_checks": 1060,
+    "test_n": 36,
+    "passed": true
+  },
+  {
+    "case": "new-BreastCancer_12d_1201_2x1",
+    "accepted": 2,
+    "point_checks": 3410,
+    "test_n": 114,
+    "passed": true
+  }
+]

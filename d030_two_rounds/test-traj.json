@@ -1,0 +1,23 @@
+{
+  "instances": 19,
+  "probeChecks": 45,
+  "trajectoryChecks": 10030,
+  "stats": {
+    "clip_edge_tests": 60,
+    "clip_intersections": 60,
+    "lift_build_ms": 163.07796100000013,
+    "lift_calls": 19,
+    "lift_vertices": 19692,
+    "lift_trajectories": 10030,
+    "d030t_vertex_evals": 19692,
+    "compact_candidate_pairs": 21900,
+    "compact_rank_elided": 21869,
+    "lift_edges": 21886,
+    "d030t_edges": 10142,
+    "d030t_vector_builds": 9883,
+    "d030t_vector_avoids": 259,
+    "lift_slice_ms": 436.786347,
+    "indexed_intersections": 11744,
+    "stream_clip_calls": 11
+  }
+}

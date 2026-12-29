@@ -1,0 +1,893 @@
+\documentclass[11pt]{article}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{graphicx,amsmath,amssymb,booktabs,hyperref}
+\usepackage{xurl,float,array}
+\usepackage{xeCJK}
+\setCJKmainfont{bsmi00lp.ttf}[AutoFakeBold=2,ItalicFont=bkai00mp.ttf]
+\setCJKmonofont{bsmi00lp.ttf}[AutoFakeBold=2]
+\setlength{\emergencystretch}{3em}
+\title{Exact Joint Certification of ReLU Networks Along Single-Parameter Pruning and Update Paths\\[4pt]\large Exact Protection of the Labelled Dual Graph, Whole-Path Functional Error, and Finite-Point Classification Margins\\[8pt]ReLU 神經網路單參數剪枝與更新路徑的精確聯合證書\\[4pt]\large 帶標記對偶圖、全程功能誤差與有限點分類間隔的精確保護}
+\author{Wei-Li Liu（劉維立）}
+\date{28 December 2026}
+\begin{document}
+\maketitle
+\section*{Abstract}
+Does pruning a single connection necessarily reduce the number of activation regions of a ReLU network? The answer is no: on the fixed input domain $[-1,1]^2$ with a fixed two-neuron architecture, continuously zeroing a single weight can increase the number of full-dimensional polyhedral cells from 3 to 4, turning the shared-facet adjacency graph from a path $P_3$ into a cycle $C_4$, with the critical point at path parameter $t=0.75$. Hence "sparser means fewer regions" cannot serve as a safety criterion for pruning connections one at a time; what is needed is an exact decision procedure for a specific parameter path. This paper proposes a joint certificate framework: given a fixed compact convex polyhedral input domain and a fixed architecture, a finite event set is used to check three conditions simultaneously along a single-parameter zeroing (or update) path — the activation-labelled dual graph remains unchanged along the whole path, the output error relative to the original model (the original-reference error) never exceeds a prescribed budget, and the classification margins at finitely many designated points retain at least half of their original values throughout. The framework admits degeneracies (coincident hyperplanes, identically zero units, and boundary events) and assumes no general position; the vertex-sign mechanism, the dual graph, and the rank-one structure are all known components, and the contribution of this paper lies in their joint formulation and its extension to the whole path. Experimentally, under an equal pruning budget on 20 small models, the certificate method attains a macro-averaged accuracy of 82.85\%, versus 74.56\% for equal-budget magnitude pruning (mean paired difference +8.29 percentage points, median 0.00; a descriptive result, with no significance claim); on 9–12-dimensional models, a deferred-trajectory strategy was faster in wall-clock time on all 3 commonly successful models in each of two repeated validation rounds (B is the frozen lean-geometry baseline C, R adds exact gcd, rational-normalisation and comparison primitives, and T adds indexed deferred trajectory reconstruction; see Section 5; reductions B$\to$T 7.97\%/5.67\% and R$\to$T 8.06\%/7.14\%, 6/6 pairings; the 12-dimensional case timed out in most runs of both rounds), and it remains a candidate strategy, with no claim of statistical significance. The protection is limited to the fixed domain, the original reference, and the finite designated points; it does not guarantee unchanged classification on unseen inputs, nor does it claim any large-scale advantage. The propositions await independent review, and the novelty statement is that no directly prior work was found within the scope of our literature check — not a priority claim.
+
+Keywords: ReLU networks; pruning; polyhedral cells; dual graph; exact certificate; classification margin
+
+\section*{1 Introduction}
+The intuition behind pruning is that fewer connections make a simpler function. For piecewise-affine ReLU networks, a natural proxy for complexity is the number of activation regions (linear regions) on a fixed input domain, together with their shared-facet adjacency structure. When specific connections are pruned one at a time, however, this intuition fails.
+
+Consider the input domain $\Omega=[-1,1]^2$ and a single hidden layer with two ReLU neurons, with preactivations $z_1(x,y)=x+y-0.2$ and $z_2(x,y)=x+0.5y-0.9$, and output equal to the sum of their ReLU values. Pruning the weight of $y\to z_2$ ($0.5\to 0$), with all other parameters fixed, gives $z_2'(x,y)=x-0.9$. Before pruning, the two zero lines $z_1=0$ and $z_2=0$ intersect at $(1.6,-1.4)$, outside the domain; the feasible sign patterns are $(-,-)$, $(+,-)$, and $(+,+)$, for a total of 3 full-dimensional polyhedral cells, with adjacency given by the three-vertex path $P_3$. After pruning, the intersection moves to $(0.9,-0.7)$, inside the domain; all four binary sign patterns are feasible, the number of cells increases to 4, the number of adjacency edges increases from 2 to 4, and the graph becomes the four-vertex cycle $C_4$. The number of nonzero input connections decreases from four to three, yet both the regions and their adjacencies increase. Along the continuous zeroing path $z_2(t)=x+0.5(1-t)y-0.9$ ($t\in[0,1]$), the intersection traces out $y(t)=-1.4/(1+t)$ and $x(t)=0.2+1.4/(1+t)$; at $t=0.75$ the intersection reaches the domain boundary $(1,-0.8)$, there are 3 full-dimensional polyhedral cells for $t\le 0.75$, and for $t>0.75$ the new cell $(-,+)$ appears and the graph becomes $C_4$. This is an analytical counterexample (not a proof of novelty): even when no hyperplanes coincide inside the domain either before or after pruning, the number of regions can still increase. Upper-bound theory for sparsity and region counts does not contradict this, because an upper bound does not determine the exact number of polyhedral cells or their adjacencies for a specific mask.
+
+\begin{figure}[H]\centering\includegraphics[width=0.85\textwidth]{fig1.png}\par\small Figure 1. Analytical counterexample: pruning a single connection increases the full-dimensional polyhedral cells from 3 to 4 and turns the dual graph from $P_3$ into $C_4$ (critical point $t=0.75$).\end{figure}
+
+This counterexample reframes the question from "how much to prune" to "which connection to prune, along what path, and what to protect." In practice, acceptance decisions for pruning and fine-tuning often inspect only the endpoint: endpoint accuracy, endpoint error, and endpoint margins. But a path can fail midway and then recover — for instance, the output difference may exceed its budget along the path, or the class at a designated point may flip, while the endpoint satisfies every condition. An endpoint-only decision would accept such an update; if the objects being protected include intermediate models (for example under staged deployment, staged quantization, or updates that must be auditable along the whole path), endpoint checks are not enough. This is not a hypothetical situation: Appendix A.9 gives an exact construction on $\Omega=[-1,1]^2$ in which a single weight $w$ increases continuously from 3 to 5, the labelled dual graph is the same along the whole path, and the peak global output difference is only 1.96\% of the original logit range (below a 10\% budget), yet the logit at the designated point $(1/2,0)$ takes the values $-1,+1,-1$ at $t=0,1/2,1$, respectively — both endpoints preserve the original class and the original margin, while the class flips midway. Endpoint checks and the functional budget would both accept this update; only a whole-path margin check can reject it. Conversely, when whole-path protection is required, pointwise sampling checks cannot constitute a guarantee either: an event can occur between any two sample points, and increasing the sampling density only shrinks the unchecked intervals rather than eliminating them.
+
+The research question of this paper is: given a fixed compact convex polyhedral input domain and a fixed ReLU architecture, when a continuous zeroing (or single-coordinate update) intervention is applied to a single parameter, when does the activation-labelled dual graph remain unchanged, and when do polyhedral cells or shared facets appear, disappear, or reconnect? How can the whole-path functional error and the classification margins at finitely many designated points be quantified and protected at the same time? The answer takes the form of a computable joint certificate: given the original model, the path, and the budget, it decides exactly whether the three conditions hold at every point of the path, and when they do not, it gives the first failure boundary (including whether the endpoint is open or closed).
+
+This paper makes three contributions, and their positioning must be stated plainly at the outset: the vertex-sign certificate mechanism, sign encodings and the dual graph, and the rank-one parameter structure are all known components (see Section 2), and this paper does not claim to have introduced these components; what was not found, within the scope of our literature check, to have directly prior work is their joint form, and "not found" does not amount to a priority claim.
+
+First, a \textbf{joint certificate framework}. The three forms of protection — topology (the labelled dual graph), function (the global output error relative to the original reference), and classification (half-margins at finitely many designated points) — are placed within a single whole-path decision, rather than three unrelated endpoint checks. All three are decided on a common finite geometric event partition, with budget and margin threshold crossings solved separately (see the event classification in Section 3.4); the failure boundary is the minimum of their first failure locations, with endpoint openness determined jointly by the conditions that attain their bounds there; intervals that become safe again later do not count as a continuously safe path.
+
+Second, a \textbf{finite-event check}. With the activation template fixed, a single-parameter path makes the constraint matrix a rank-one update, and the relevant determinant minors are at most affine in the parameter; collecting their isolated roots yields a finite candidate event set, between events the signs and facet incidences are unchanged and the labelled graph is constant, and each event point is reconstructed exactly one by one. This check admits degeneracies: coincidences, parallelism, identically zero units, and boundary events are all handled through canonical labels with 0 entries, with no assumption of general position or transversality — precisely the situations that arise most often when weights are forced to zero, and that genericity arguments most easily exclude.
+
+Third, \textbf{whole-path error and margins relative to the original reference}. The functional error is always measured relative to the original model; the reference does not drift as connections are pruned one at a time. The whole-path maximum is attained at event points (between events, the vertex errors are fractional functions whose peaks occur at endpoints or one-sided limits), so finitely many exact evaluations yield the exact whole-path value rather than a sampling upper bound. The margins at finitely many designated points are piecewise affine along the path, and solving linear inequalities segment by segment gives the exact failure location; the binary case includes the one-sided constraint when the original margin is zero, and tie points are not treated as passing unconditionally.
+
+The rest of the paper is organized as follows. Section 2 reviews related work and positioning, giving the distinction from each group of prior results. Section 3 gives definitions and the problem setting: the fixed domain, labelled polyhedral cells, the layered labelled graph with 0 labels, single-parameter zeroing paths, and the triple-certificate specification. Section 4 states the main propositions and proof ideas (finite events, constancy between events, the whole-path error attaining its maximum at event points, the exact margin boundary, and the exact maximum safe prefix in Section 4.6), with full proofs in Appendix A. Section 5 gives the algorithm and cost control (direct solution of the safe prefix, dispatch and caching, and deferred trajectories), retaining negative results and timeouts. Section 6 reports experiments: equal-budget pruning comparisons, certificate-guided fine-tuning, and the two repeated validation rounds for the high-dimensional and deferred-trajectory results, with the reporting conventions for all numbers stated item by item. Section 7 discusses limitations and open problems. Appendix A gives the proofs of Propositions A.1–A.9 and collects scope remarks and open points.
+
+\section*{2 Related Work and Positioning}
+This section explains, group by group, the existing results and how this paper differs from them. The principle is that prior work at the component level is acknowledged directly, and the contribution is claimed only for the joint formulation and its extension to the whole path; the last sentence of each group is the distinguishing statement.
+
+\textbf{Arrangements, slicing, and sign encodings.} Oriented matroids describe the combinatorial structure of hyperplane arrangements through sign vectors (covectors) and face lattices, and the general theory that signs determine polyhedral cells has long existed (Richter-Gebert and Ziegler). Brandenburg, De Loera, and Meroni (2025) characterize the combinatorial types of polyhedral slices through slicing chambers: lying in the same chamber is equivalent to intersecting the same set of edges, and hence to combinatorial equivalence. Masden (2025, SIAGA) identifies the polyhedral cells of a ReLU complex by ternary sign vectors and, under generic and supertransversal conditions, maps the canonical complex to a subcomplex of a hypercube; the result that vertex signs determine the face poset is very close to the vertex-sign mechanism of this paper. Berzins (2023) extracts polyhedral complexes exactly using sign encodings and edge subdivision; the shape pruning there removes geometric edges in the extraction process, which is not the same as pruning network parameters. Sattelberg et al. (2023) view a fixed activation pattern as a local affine map and cluster by parameter distance, showing that regions with similar local maps need not be adjacent or connected — adjacency information cannot be replaced by similarity of local maps. Distinction: the vertex-sign mechanism of this paper is an applied derivation of the above theory for ReLU parameter pruning, and no priority in geometry is claimed; the differences lie in admitting degeneracies (transversality is not required) and in deciding events along a single-parameter path, rather than describing a static complex.
+
+\textbf{Dual graphs and topological features.} Dual graphs with polyhedral cells as vertices and shared facets or sign distance as edges already have prior work: Masden's sign sequences and dual cubical complexes, the facet-adjacency dual graphs of Jamil et al. (2022) and Liu et al. (2023), and Bosca et al. (TAG-DS 2025, PMLR 321), who study training and decision boundaries through Fiedler partitions of the dual graph and homology of the complex. Distinction: this paper does not claim to have introduced the dual graph; here an edge is defined by sharing a $(d-1)$-dimensional facet (in general position, with no coincident hyperplanes, Hamming distance one is a necessary condition for adjacency, though not a sufficient one in deep networks; when degeneracies are admitted this necessity fails — coincident hyperplanes can make two labels differ in two positions yet share a facet and be adjacent — so the formal adjacency criterion is the shared-facet dimension $d-1$, as defined in Section 3), and the object of study is a certificate for how the graph transforms along a zeroing path, rather than graph features of a single model.
+
+\textbf{Combinatorial stability.} Grigsby and Lindsey (2022) study transversality of bent hyperplane arrangements and the topological expressiveness of ReLU networks; Grigsby et al. (2023, Hidden Symmetries) formally define combinatorial stability — combinatorial equivalence preserving ternary labels within a neighbourhood — and give persistence under small perturbations in the generic/supertransversal setting. Distinction: the existing results are neighbourhood-existence statements that rely on genericity assumptions, and the measure-zero exceptional set in the full parameter space may contain the entire subspace of a specific mask; this paper gives a finite-event necessary-and-sufficient check on a fixed bounded domain, admitting degeneracies, along a single-parameter zeroing path, answering "how far along this path does the graph remain unchanged" rather than "does there exist a neighbourhood in which the graph is unchanged."
+
+\textbf{Rank-one parameter structure.} That a determinant is affine under a rank-one perturbation, with at most one root, is a direct corollary of the matrix determinant lemma (Sherman–Morrison, 1949–1950); Willner (1967) already studied parametric linear programming with a rank-one parametrization of the coefficient matrix; Alexandr and Montúfar (2025) state that, with the activation pattern fixed, the output is piecewise multilinear in the parameters. Distinction: the rank-one structure and the affinity of determinants are downgraded here to a summary of known lemmas; what this paper uses them for is the joint form in which event finiteness holds and the three conditions share a common geometric event partition, with threshold crossings solved separately, and no directly prior work on that joint form was found within the scope of our literature check.
+
+\textbf{Formal pruning and exact compression.} Serra et al. (2021, NeurIPS) identify stable neurons and perform equivalent compression, at CIFAR-10 scale; Lahav and Katz (2021) remove neurons that are equivalent or redundant within a tolerance using formal verification; ReluDiff (Paulsen et al., 2020) performs over-approximate differential verification of the output difference between two networks. Cai et al. (2023) give upper bounds on the expected maximum number of linear regions as a function of sparsity; Plate et al. (2026, preprint arXiv:2609.31380v1) reduce regions by merging patterns. Distinction: the above are endpoint equivalence, tolerance, or expected-value upper-bound guarantees, and do not address whole-path behaviour under one-at-a-time zeroing or the joint preservation of the adjacency graph; this paper is positioned towards theory and exact decision procedures, claims no large-scale advantage, and notes that functional equivalence does not imply that the activation-cell graphs coincide.
+
+\textbf{Provable repair and fine-tuning.} The provable repair of Sotoudeh and Thakur (2021, PLDI) uses a specification language of the form "finite points or an input polyhedron $\to$ linear output constraints" and guarantees a minimal single-layer repair. Distinction: preservation of the labelled graph lies outside the expressive range of that specification language (it has no predicates for internal activation labels or polyhedral-cell adjacency), and the certificate-guided fine-tuning of this paper protects the labelled graph, the functional error, and the finite-point margins relative to the original reference along the whole path; this distinction claims only a difference in expressive range, not that the framework cannot in principle be extended, and this paper likewise does not claim to be the first to propose provable fine-tuning or repair.
+
+In summary, the defensible core of this paper is the joint certificate framework and the handling of degenerate endpoints; all novelty claims at the component level have been withdrawn or downgraded, and the wording below maintains this boundary.
+
+\section*{3 Definitions and Problem Setting}
+\subsection*{3.1 Fixed domain and network}
+Fix a compact, full-dimensional convex polyhedral input domain $\Omega\subset\mathbb{R}^d$ (in the experiments, mostly the box domain $[-1,1]^d$) and a finite-depth feedforward ReLU network architecture. The original model is denoted $f_0$, and its parameters serve as the reference throughout the study without drifting. Number all hidden units by layer and by position within the layer, $M$ in total; $z_i(t,x)$ is the preactivation of unit $i$ at path parameter $t$ and input $x$, continuous and piecewise affine in $x$ and continuous in $(t,x)$. The output layer does not enter the labelled graph, so changes to output parameters do not change the graph $G_t$ defined below.
+
+\subsection*{3.2 Labelled polyhedral cells and the layered labelled graph with 0 labels}
+For a ternary label $\sigma\in\{-1,0,+1\}^M$, define the sign set
+
+$$S_\sigma(t)=\{x\in\Omega:\operatorname{sign} z_i(t,x)=\sigma_i\ \forall i\}.$$
+
+$S_\sigma(t)$ is convex: this follows by induction over layers — first-layer preactivations are globally affine, so their sign constraints are intersections of $\Omega$ with half-spaces or hyperplanes; given the labels of the first $l-1$ layers, each preactivation in layer $l$ equals a fixed affine function $L_i^\sigma(t,\cdot)$ on that set (upstream outputs are represented through the mask $\sigma$, with units labelled $\sigma_i=0$ outputting 0), and intersecting further with $\{L_i^\sigma>0\}$, $\{L_i^\sigma=0\}$, or $\{L_i^\sigma<0\}$ preserves convexity. Hence each label corresponds to at most one polyhedral cell; two disconnected full-dimensional cells with the same label cannot occur.
+
+If $S_\sigma(t)$ has nonempty interior, its closure $P_\sigma(t)=\overline{S_\sigma(t)}$ is called a \textbf{full-dimensional labelled polyhedral cell}, with label $\sigma$. In that case every coordinate is of one of two kinds: either $\sigma_i=\pm1$ and $z_i$ has constant sign in the interior of the cell, or $\sigma_i=0$ and $L_i^\sigma(t,\cdot)$ is the identically zero affine function — if $\sigma_i=0$ while $L_i^\sigma$ is not identically zero, its zero set has dimension at most $d-1$, contradicting the nonempty interior. This is the \textbf{assignment rule for the 0 label}: 0 does not mean "sign undetermined," but that the unit is locally identically zero on that cell; identically zero units produce no subdivision and do not duplicate $\pm$ cells.
+
+Enumeration uses the weak-constraint polyhedra of binary templates $\tau\in\{-1,+1\}^M$, namely $P_\tau^{\le}(t)=\{x\in\Omega:\tau_i L_i^\tau(t,x)\ge 0\ \forall i\}$. A full-dimensional $P_\tau^{\le}(t)$ may occur repeatedly: when some coordinate function $L_i^\tau$ is identically zero, taking $\tau_i$ to be $+1$ or $-1$ gives the same polyhedron, and the downstream affine functions are also the same. The \textbf{deduplication rule} is to relabel every identically zero coordinate as 0, obtaining a unique canonical label $\sigma$, in which case $P_\tau^{\le}(t)=P_\sigma(t)$; conversely, arbitrarily changing each 0 coordinate of a canonical label to $\pm1$ gives the same weak-constraint polyhedron. Hence enumerating binary templates and then deduplicating enumerates exactly all full-dimensional labelled polyhedral cells, with no repetitions and no omissions.
+
+The \textbf{layered labelled graph with 0 labels}, $G_t$, has as vertices all full-dimensional labelled polyhedral cells $(P_\sigma(t),\sigma)$; two distinct vertices are adjacent if and only if $\dim(P_\sigma(t)\cap P_\rho(t))=d-1$, that is, they share a codimension-one facet. Graphs are compared by identifying vertices through their labels and edges through pairs of labels; movement of the cell geometry with $t$ does not affect vertex identity. Note that the adjacency criterion is the dimension of the shared facet, not the Hamming distance between labels: coincident hyperplanes can make two labels differ in two positions yet share a facet and be adjacent, and Hamming distance one does not guarantee a shared facet in deep networks either. $G_t$ is an activation-labelled graph, not a graph of maximal output-affine regions and not the neuron connection graph; a cycle in the graph (such as $C_4$ in the introduction) does not mean that the input domain has a hole.
+
+\subsection*{3.3 Single-parameter zeroing paths}
+The intervention takes the form of a single-coordinate path: all other parameters are fixed, and only one parameter moves along a straight line. The pruning case is the continuous zeroing of a weight $w$, $w(t)=(1-t)w$ for $t\in[0,1]$; the fine-tuning case is a single-coordinate update $\theta(t)=\theta+tv$. With the activation template fixed, the affine coefficients of each local preactivation are affine in $t$, and the constraint matrix is a rank-one update $H(t)=H_0+tuv^\top$; every determinant minor, of any order, is an affine function $D(t)=D_0+t(D_1-D_0)$ (a known lemma, see Section 2), and a minor that is not identically zero has at most one isolated root. Collecting the isolated roots of all relevant minors and coefficient entries, together with the endpoints, gives a finite \textbf{candidate event set}; between events, basis feasibility, residual signs, identically-zero status, and facet dimensions are all unchanged (Section 4), so $G_t$ is constant; each event point itself is reconstructed exactly one by one. The candidate set is a conservative superset: it is not guaranteed that every event root actually induces a change.
+
+\subsection*{3.4 Triple-certificate specification}
+Given the original model $f_0$, a path $f_t$, a functional budget $\varepsilon$, and a finite set of designated points $X_{\mathrm{designated}}\subseteq\Omega$ (such as training points inside the protected domain), the \textbf{triple certificate} requires the following three conditions to hold simultaneously at every point of the path:
+
+1. \textbf{Topology}: $G_t=G_0$; the labelled dual graph is unchanged along the whole path (both the set of vertex labels and the set of adjacency edges are the same).
+
+2. \textbf{Function}: $E(t)=\max_{x\in\Omega}\|f_t(x)-f_0(x)\|_\infty\le\varepsilon$; the global logit error relative to the original reference never exceeds the budget along the whole path. For fixed $t$, $E(t)$ is the maximum of the norm of an affine function over each cell of the common refinement, attained at vertices; the whole-path maximum $E_{\mathrm{path}}=\max_{t\in[0,1]}E(t)$ is attained at event points (Section 4), and can therefore be evaluated exactly.
+
+3. \textbf{Margins}: every designated point retains its original predicted class, and its classification margin is at least half of the original margin (with a strict tie rule: a competing class with a smaller index must additionally be strictly positive). In the binary single-logit case this is expressed uniformly through the signed margin $g(t)$, with condition $g(t)\ge \rho g_0$ ($\rho=1/2$); when the original logit is zero, the condition becomes the one-sided constraint $z(t)\le 0$, not an unconditional pass.
+
+The safe set $C_{\mathrm{safe}}=\{s\in[0,1]:\text{the three conditions hold for every }t\in[0,s]\}$ is an initial interval containing 0 (by monotonicity of the whole-path condition, not monotonicity of endpoint checks); the problem is to find its supremum $s^*$ and to determine whether the endpoint is open or closed — $s^*$ itself may be unsafe, for example the topology interval is $[0,1/2)$ when cutting lines coincide degenerately, and $[0,1/2]$ when a cutting facet merely touches the domain boundary. Exact thresholds come from event enumeration together with the exact solution, inside each geometric interval, of the threshold-crossing equations $E(t)=\varepsilon$ and $g(t)=\rho g_0$, whose solutions may lie in the interior of an interval rather than at a geometric event; bisection is only a numerical approximation and does not produce exact bounds. That the starting point is qualified ($s=0$ already satisfies the error budget and the half-margin condition) is a premise assumption of the specification; when a nonzero weight is moved toward zero ($w\Delta<0$), the sign constraint for keeping it nonzero with the same sign is an open endpoint: in unnormalised step-length units $w(s)=w+s\delta$ ($\delta=\pm1$) it reads $s<|w|$, and on the normalised path $w(t)=w+t\Delta$ it reads $t<|w|/|\Delta|$ (Section 4.6.1). If $w\Delta\ge0$, no sign-crossing cap is needed; zeroing itself is checked separately by the pruning certificate.
+
+\textbf{Event classification.} Four kinds of path locations must be distinguished: $\mathcal T$, the topology candidate events (Section 4.1); $\mathcal U$, the common-refinement geometric candidate events used for the functional error (Section 4.2); $\mathcal B$, the ReLU breakpoints at the designated points (Section 4.4); and $\mathcal R$, the threshold crossings where the functional error equals the budget, $E(t)=\varepsilon$, or a designated-point margin equals its retention threshold, $g(t)=\rho g_0$. Whole-path safety is decided on the finite geometric set $\mathcal T\cup\mathcal U\cup\mathcal B$ together with one representative point in each open interval; the maximum safe prefix $s^*$, by contrast, additionally requires solving for the crossings in $\mathcal R$, which may lie strictly inside an interval between consecutive geometric events, since neither $E(t)$ nor $g(t)$ need reach its threshold value at a geometric event. Within each geometric interval the relevant quantities are affine or linear-fractional in $t$, so these crossing equations are solved exactly interval by interval; the failure boundary is the minimum of the first failure locations of the three conditions, whether geometric events or threshold crossings.
+
+The scope of protection must be stated plainly: the triple certificate protects the labelled adjacency graph, the global logit error relative to the original model, and the half-margins at finitely many designated points; it is not equivalent to homeomorphism of the full complex, unchanged classification over the whole domain, or scalability to large networks. The half-margin condition is a property of finitely many points, and the globality of the functional error covers only the fixed domain $\Omega$.
+
+Finally, we fix the notation used below. $G_0$ is the labelled dual graph of the original model and $G_t$ the graph at path parameter $t$; graph differences are counted by the symmetric difference of labelled vertices and labelled edges, and a difference of 0 is exactly the topology condition. $E(t)$ and $E_{\mathrm{path}}$ are as above; in the experiments, errors are often reported as percentages of the original quantized logit range, which must be distinguished from absolute logit errors. The original margin at a designated point is denoted $g_0$, and the retention ratio $\rho=1/2$ is a default of this paper rather than a theoretical necessity; the propositions hold for general $\rho\in(0,1]$. The event sets are denoted $T$ (topology) and $U$ (the candidate set for the common refinement including the constraint rows of the original cells, used for the functional error); both are finite, and their sizes are the main object of the cost discussion in Section 5. All decisions are carried out in exact rational arithmetic when the network parameters, the coefficients defining the input polyhedron $\Omega$, the designated-point coordinates, the error budget $\varepsilon$, and the margin retention ratio $\rho$ are all rational, with no candidate accepted on the basis of floating-point tolerances; for arbitrary real data the finite-event argument still holds, but exact computation then requires an operable exact representation of those reals and arithmetic on it, which must be specified separately.
+
+\section*{4 Main Results}
+The theorems below are stated for a fixed compact full-dimensional convex polyhedral input domain $\Omega\subset\mathbb R^d$, a fixed finite-depth feedforward ReLU architecture, and a single parameter varying continuously along $t\in[0,1]$ with all other parameters fixed. The vertices of the labelled graph $G_t$ are the full-dimensional activation cells; in a label $\sigma\in\{-1,0,+1\}^M$, the entry $0$ means that the unit is locally identically zero on that cell; two vertices are adjacent if and only if the intersection of their closures is $(d-1)$-dimensional. Vertices are identified by their labels and edges by ordered pairs of labels. Full proofs, degenerate cases, and supplementary arguments are given in Appendix A; condensed statements and proof sketches are given here. The positioning should be stated first: vertex-sign determination, the dual graph and sign encoding, and the affinity of rank-one determinants are all known components or derivations applying them (see [12][16]). What this paper claims is the joint certificate framework combining the three, not priority for any individual component; no directly prior work was found within the scope of our literature check, which is stated only as "not found", not as a priority claim.
+
+\subsection*{4.1 Constancy of the labelled graph between finitely many events (Propositions A.2/A.3)}
+\textbf{Assumptions.} Once a complete binary activation template is fixed, the augmented affine coefficient columns of the local pre-activations form a matrix $M_\sigma(t)=M_\sigma(0)+tu_\sigma q_\sigma^\top$, i.e. a rank-at-most-one update (Proposition A.1; first-layer pruning is its special case, Proposition A.2, and general depth is Proposition A.3). The candidate event set $\mathcal T$ consists of the isolated roots of the affine-in-$t$ expressions given, over all templates, by the $d$-th-order normal determinants, the $(d+1)$-th-order augmented determinants, and the individual coefficient entries of each affine column, together with the endpoints $0,1$; identically zero expressions produce no isolated roots, but their zero status is retained.
+
+\textbf{Conclusion.} On any open interval between two consecutive points of $\mathcal T$, the full-dimensional labelled graph $G_t$ is constant. Hence checking all event points together with one representative point in each open interval decides, necessarily and sufficiently, whether $G_t$ coincides with its starting value along the whole path; the maximum graph difference is also attained on $\mathcal T\cup\{\text{representative points}\}$. Event points themselves must be reconstructed exactly one by one and cannot be inferred from the neighbouring open intervals.
+
+\textbf{Proof sketch.} A rank-one update makes every minor at most affine in $t$, so within an open interval the basis determinants and augmented determinants do not change sign, and the vertex feasibility, the sign/zero pattern of residuals, and the vertex coincidence relations given by Cramer's rule are fixed throughout. The dimension of a face equals $d$ minus the rank of the tight-constraint normals, and the rank is determined by the $d$-th-order minors that extend to a basis; the identically-zero-column status is constant on the open interval, so the deduplication correspondence for $0$ labels is unchanged. The intersection of two cells is exactly the face obtained inside one cell by setting the pre-activations whose labels differ to zero, and its dimension is fixed, so the adjacency edge set is unchanged.
+
+\subsection*{4.2 Whole-path error attains its maximum at event points (Propositions A.4/A.5)}
+\textbf{Assumptions.} The same single-parameter path; $f_0$ is the starting network and $E(t)=\max_{x\in\Omega}\|f_t(x)-f_0(x)\|$. The common-refinement candidate set $\mathcal U$ is built by the same rule from the merged constraint columns of the two networks' templates, including the endpoints.
+
+\textbf{Conclusion.} $E_{\text{path}}=\max_{t\in[0,1]}E(t)=\max_{t\in\mathcal U}E(t)$. That is, the whole-path maximum functional error is attained at finitely many event points; $E(t)$ is not assumed monotone, and the endpoint error does not substitute for the whole-path error. When the network parameters and the coefficients defining $\Omega$ are rational, and under the $L_\infty$ norm, this maximum is an exactly computable rational number.
+
+\textbf{Proof sketch.} For fixed $t$, the output difference is affine on each closed cell of the common refinement and the norm is convex, so the maximum is attained at a vertex; within an open interval the feasible bases are fixed, and the vertex output difference is given by an augmented determinant divided by a basis determinant, a linear fractional function $(u+tv)/(\alpha+\beta t)$. This vector moves monotonically along the segment joining its two one-sided limits, and the limit values are bounded by the endpoint $E$ values through joint continuity and the compactness of $\Omega$, so the interior does not exceed the event values at the two ends.
+
+\subsection*{4.3 Original-reference merged complex (Proposition A.6)}
+\textbf{Assumptions.} Multi-step pruning proceeds segment by segment, each segment varying a single connection; $f_0$ is fixed as the original (quantized) reference network, the $i$-th segment path is $f_{i,t}$, and $e_i$ is the Proposition A.5 exact whole-segment error relative to the adjacent-model reference.
+
+\textbf{Conclusion.} $E_i^*=\max_{x\in\Omega,\,t\in[0,1]}\|f_{i,t}(x)-f_0(x)\|_\infty$ can be computed exactly, and the exact maximum deviation of the whole accepted path from the original model satisfies $B_k^*=\max_{1\le i\le k}E_i^*\le\sum_i e_i$. When $B_k^*$ does not exceed the budget, the whole-path functional condition holds; cases where it is strictly tighter than the segment-wise sum exist (analytic example: two segments with $e_i=1$ each, sum $2$, but $B^*=1$).
+
+\textbf{Proof sketch.} The closures of the original full-dimensional cells cover $\Omega$ and their constraints do not vary with $t$; merged with the moving template they remain of rank-one form, and the event and vertex-fraction arguments are as in Proposition A.5. The inequality follows by taking the maximum of the triangle inequality along the completed segment endpoints; exactness comes from event evaluation, not from the inequality itself. This component does not guarantee that greedy ordering prunes the most, nor does it directly guarantee anything about floating-point retrained models.
+
+\subsection*{4.4 Finite-point classification margin protection (Proposition A.7)}
+\textbf{Assumptions.} A fixed finite set of designated points (e.g. training points); each point's original predicted class $c$ and original margin $g_0$ are known, multiclass ties take the smallest index, and in the binary single-logit case $z>0$ is class 1 and otherwise class 0, with the signed margin defined according to the original class (when $z_0=0$ the condition reduces to the one-sided constraint $z(t)\le0$, which is not vacuous). The original class must be retained along the whole path with margin at least $\rho g_0$; the experiments take $\rho=1/2$.
+
+\textbf{Conclusion.} This condition can be checked exactly, necessarily and sufficiently, at finitely many breakpoints: checking the margin inequalities and tie strictness at all common breakpoints for each competing class suffices. A fast sufficient condition is $(1-\rho)g_0\ge 2E_i^*$ (in the binary case, $\ge E_i^*$); this condition is valid only because the designated points lie in $\Omega$, where $E_i^*$ bounds the logit deviation --- for a point outside $\Omega$ the global error on $\Omega$ gives no bound at that point, and the fast condition does not apply unless a separate error bound at that point is computed. Failing the fast condition does not imply failure, and the exact breakpoint check is then used.
+
+\textbf{Proof sketch.} The outputs before the edited layer are fixed, and the subsequent logits are continuous piecewise affine in $t$ with finitely many breakpoints; the margin difference is affine between breakpoints, so validity at the endpoints implies validity on the whole segment, and necessity follows because the breakpoints lie on the path. What is protected is the original model's prediction (including originally wrong labels) and the finite-point margins; this does not imply unchanged classification on all of $\Omega$, nor does it guarantee test accuracy.
+
+\subsection*{4.5 Chaining the triple certificate under fine-tuning (Proposition A.9)}
+\textbf{Assumptions.} A single existing hidden weight undergoes a non-zeroing update $w(t)=w+t\Delta$ with same-sign nonzero endpoints, so as to protect the sparsity support; all other parameters are fixed. The acceptance condition is that, relative to the same original reference, three conditions hold simultaneously along the whole path: $G(t)=G_0$, the global functional error does not exceed the budget, and the half-margins at the designated points are retained.
+
+\textbf{Conclusion.} The three conditions can be checked exactly with finitely many events and finitely many breakpoints; if the original pruning path has passed and every update step passes along its whole path, the chained path passes throughout, and the overall functional bound is the maximum of the exact segment peaks rather than their sum. Selecting any prefix consisting of whole certified segments by a validation set does not break the guarantee; a prefix ending mid-segment is covered only if that partial segment is itself certified, e.g. by the safety-prefix theorem of Section 4.6. Floating-point optimization changing several weights at once is not covered, and passing at the endpoints does not substitute for passing along the whole path: Appendix A.9 gives a strict counterexample in which the endpoints are acceptable, the labelled graph is the same along the whole path, and the functional peak is only $1.96\%$ of the original range, yet the classification flips midway.
+
+\textbf{Proof sketch.} Under a fixed template the update is still of rank-one form with a common right vector (Proposition A.8), and the determinant events, vertex-fraction peaks, and finite-point piecewise-affine checks reuse Propositions A.3, A.6, and A.7 respectively; chaining follows by taking the maximum of the segment peaks relative to the same reference.
+
+\subsection*{4.6 Exact solution of the maximum safe prefix}
+This section derives the exact maximum safe prefix from the components of Sections 3.4 and 4.1–4.5 (Propositions A.3 and A.5–A.7 in Appendix A). Like the other propositions, it awaits independent review; the novelty wording remains candidate-gap only (no directly prior work found within the scope of the literature check, not a priority claim), and no significance claim is made.
+
+\subsubsection*{4.6.1 Setting and the geometric partition}
+We keep the setting of §3–§4: fixed compact full-dimensional convex polyhedral $\Omega\subset\mathbb R^d$ ($d\ge1$), fixed finite-depth feedforward ReLU architecture, one parameter varying along $t\in[0,1]$, all other parameters fixed, original reference $f_0$, budget $\varepsilon\ge0$, retention ratio $\rho\in(0,1]$, finitely many designated points. The three conditions are those of §3.4:
+
+1. \textbf{Topology:} $G_t=G_0$ (vertices identified by labels, edges by label pairs; see the scope remark in Section 4.6.5).
+
+2. \textbf{Function:} $E(t)=\max_{x\in\Omega}\|f_t(x)-f_0(x)\|_\infty\le\varepsilon$.
+
+3. \textbf{Margins:} for every designated point $x$, original class $c$ and every competing class $\ell$, the margin difference $d_{x,\ell}(t)=f_{t,c}(x)-f_{t,\ell}(x)$ satisfies $d_{x,\ell}(t)\ge\rho g_0(x)$, and additionally $d_{x,\ell}(t)>0$ if $\ell<c$ (strict tie rule). In the binary single-logit case this is the signed-margin condition $g(t)\ge\rho g_0$ of §3.4/§4.4, including the one-sided constraint $z(t)\le0$ when $z_0=0$.
+
+Optionally there is a \textbf{cap} $t_{\max}\in(0,1]$ on the prefix, declared inclusive ($t\le t_{\max}$) or exclusive ($t<t_{\max}$). One exclusive-cap example is the sign constraint of §3.4 when $w\Delta<0$ (a weight kept nonzero with the same sign; zeroing itself is checked separately by the pruning certificate). The conversion between an unnormalised step length and the normalised parameter must be made explicitly: if the update is written $w(s)=w+s\delta$ with $\delta=\pm1$, when $w\delta<0$ the sign constraint is $s<|w|$ in step-length units; on the normalised path $w(t)=w+t\Delta$ (so $s=t|\Delta|$ when $\delta$ is the sign of $\Delta$) the same constraint reads $t<|w|/|\Delta|$, and the unnormalised bound $s<|w|$ must not be applied directly to $t$. If $w\Delta\ge0$, the nonzero weight keeps its sign for all $t\in[0,1]$. A sign cap is imposed only if the zero-crossing time lies in $[0,1]$. The theorem takes $t_{\max}$ and its open/closed status as inputs; converting a step-length cap of a particular implementation into $t_{\max}$ is the caller's responsibility, using the formula above.
+
+\textbf{Premise (starting point qualified).} All three conditions, including strict tie constraints, hold at $t=0$. If this premise fails, then $C_{\mathrm{safe}}=\{s\in[0,1]:\text{the three conditions hold for every } t\in[0,s]\}$ is empty and there is no safe prefix to compute; one must first return to a qualified model.
+
+Let $\mathcal T,\mathcal U,\mathcal B$ be as in §3.4 (topology candidate events, common-refinement geometric candidate events, designated-point ReLU breakpoints), and put
+
+\[\begin{gathered}\mathcal G=\mathcal T\cup\mathcal U\cup\mathcal B\cup\{0,1\}\cup\{t_{\max}\ \text{if a cap is declared}\},\\
+0=a_0<a_1<\dots<a_N=1\ \text{the sorted points of }\mathcal G.\end{gathered}\]
+
+$\mathcal G$ is finite (§4.1, §4.2, §4.4). On each open interval $I_k=(a_k,a_{k+1})$: $G_t$ is constant (§4.1, since $I_k$ lies inside an interval between consecutive points of $\mathcal T$); the feasible bases of the common refinement are fixed (§4.2); and every margin difference $d_{x,\ell}$ is affine (§4.4, since $I_k$ contains no point of $\mathcal B$). Event points $a_k$ themselves are always reconstructed exactly and directly; nothing about $a_k$ is inferred from neighbouring intervals.
+
+\textbf{Candidate-set convention.} The theorem assumes that $\mathcal T$ and $\mathcal U$ are built including the facet rows of $\Omega$ among the constraint columns and, for the original-reference error, also the constraint rows of the original cells. Including these rows can only enlarge the candidate sets, so the partition remains finite and the constancy arguments are unaffected; an implementation that omits them does not automatically inherit the guarantee and must either include them or prove an equivalent candidate set.
+
+\subsubsection*{4.6.2 The error on one geometric interval is a finite maximum of linear-fractional absolute values}
+\textbf{Lemma (candidate-vertex representation).} Fix an interval $I=I_k$. There is a finite index set $\mathcal V_I$ (candidate vertices times output components) and affine functions $u_j(t),v_j(t)$ — i.e. constants with $u_j+tv_j$ — and $\alpha_j+\beta_jt$ such that for every $t\in I$,
+
+$$E(t)=\max_{j\in\mathcal V_I}
+\left|\frac{u_j+tv_j}{\alpha_j+\beta_jt}\right|,
+\qquad \alpha_j+\beta_jt\ne0\ \text{on }I,$$
+
+so each denominator has constant sign on $I$. Candidates whose basis determinant is identically zero are excluded (such a basis is never invertible and represents no vertex).
+
+\textit{Proof.} For fixed $t$, $f_t-f_0$ is affine on each closed cell of the common refinement of the two networks' templates (merged with the original cells' rows in the original-reference case, §4.3), hence each output component attains its maximum absolute value over that cell at an extreme point of the cell polytope. An extreme point of a nonempty polytope in $\mathbb R^d$ defined by the merged weak constraints (template rows plus $\Omega$ facet rows) has $d$ linearly independent tight constraint normals; call such a choice a \textit{basis}. By §4.2 the residual signs of every basis are constant on $I$, so the set of bases feasible somewhere in $I$ equals the set feasible throughout $I$; take $\mathcal V_I$ to be all such bases (duplicates representing the same vertex are harmless) crossed with output components. For a feasible basis, the vertex $v(t)$ is given by Cramer's rule and each output-difference component at $v(t)$ is an augmented determinant divided by the basis determinant (§4.2); by the rank-one structure both are affine in $t$, giving the displayed form, and the denominator does not vanish on $I$ because its isolated root, if any, lies in $\mathcal U\subseteq\mathcal G$. Conversely, at a feasible basis point the weak template constraints hold, so layer-by-layer induction (a unit with $\tau_iL_i^\tau\ge0$ outputs exactly its template-mask value, with $0$ output when $L_i^\tau=0$) shows the template formula equals the actual $f_t-f_0$ there; hence every candidate value is $\le E(t)$. The two inequalities give equality. $\square$
+
+The same argument with $\mathcal U$ alone is what §4.2 uses to show $E_{\mathrm{path}}=\max_{t\in\mathcal U}E(t)$; here we need the representation \textit{inside} the interval, because a threshold crossing $E(t)=\varepsilon$ may lie strictly inside $I$ (§3.4).
+
+\subsubsection*{4.6.3 Theorem (exact maximum safe prefix)}
+\textbf{Theorem.} Under the setting and premise of §4.6.1, let $s^*=\sup C_{\mathrm{safe}}$ (with the cap applied: prefixes are also required to satisfy $t\le t_{\max}$, resp. $t<t_{\max}$, if a cap is declared). Then:
+
+(i) \textbf{Finite exact determination.} $s^*$ is determined by finitely many exact operations: reconstruction of $G_t$, $E(t)$ and the margins at the points of $\mathcal G$; one representative point in each $I_k$ for the topology condition; and, inside each $I_k$, solution of finitely many affine inequalities coming from the candidate-vertex representation of $E(t)$ and from the affine margin differences. If all data (network parameters, $\Omega$ coefficients, designated-point coordinates, $\varepsilon$, $\rho$, $t_{\max}$) are rational, $s^*$ is rational and is computed in exact rational arithmetic with no floating-point tolerance.
+
+(ii) \textbf{Per-candidate threshold inequalities.} On $I=I_k$, for each $j\in\mathcal V_I$, writing $\sigma_j$ for the constant sign of $\alpha_j+\beta_jt$ on $I$,
+
+$$\left|\frac{u_j+tv_j}{\alpha_j+\beta_jt}\right|\le\varepsilon
+\iff
+\begin{cases}
+\phantom{-}(u_j+tv_j)-\varepsilon\sigma_j(\alpha_j+\beta_jt)\le0,\\
+-(u_j+tv_j)-\varepsilon\sigma_j(\alpha_j+\beta_jt)\le0,
+\end{cases}$$
+
+two affine inequalities $h(t)=p+qt\le0$. Likewise each margin condition on $I$ is an affine inequality $d_{x,\ell}(t)\ge\rho g_0(x)$ (non-strict) or $d_{x,\ell}(t)>0$ (strict). Hence on $I$ the function and margin conditions together are a finite system of affine strict/non-strict inequalities, and their solution set in $I$ is a (possibly empty) interval relative to $I$.
+
+(iii) \textbf{Degenerate identity intervals are not finite events.} If an affine threshold function is identically zero on $I$ ($p=q=0$), the corresponding equation — a candidate component identically at $\pm\varepsilon$, i.e. $E(t)=\varepsilon$ throughout $I$ provided all other candidates satisfy their inequalities, or a margin difference identically equal to $\rho g_0$ — holds on the whole interval. Such an identity must \textbf{not} be treated as a finite set of threshold events $\mathcal R$, must not stop the scan, and contributes no crossing point: for a non-strict inequality it is satisfied everywhere on $I$; for a strict inequality $h(t)<0$ with $h\equiv0$ it is violated everywhere on $I$ (and then already at the left endpoint $a_k$ by continuity, so the scan has stopped at or before $a_k$; see (iv)). Consequently $\mathcal R$ in §3.4 should be read as "the solutions of the per-candidate affine threshold equations inside geometric intervals", which in degenerate cases is a union of intervals, not a finite set; the first-failure computation below is phrased in terms of inequality solution sets precisely so that it remains correct in that case. An isolated interior touching point of $E(t)=\varepsilon$ with $E<\varepsilon$ on both sides cannot occur inside one $I_k$: by (ii) it would require a non-constant affine $h$ to touch $0$ and return, which is impossible; touching can occur at a geometric event point, and is handled by direct reconstruction there.
+
+(iv) \textbf{First failure and endpoint openness.} Scan $a_0,I_0,a_1,I_1,\dots$ from the left, maintaining that $[0,a_k]$ is safe. The first failure is exactly one of the following, and $s^*$ and the form of $C_{\mathrm{safe}}$ are as stated:
+
+1. \textit{Event-point failure:} some condition fails at $a_{k}$ itself ($G_{a_k}\ne G_0$, or a strict margin $d_{x,\ell}(a_k)=0$ with $\ell<c$; note $E(a_k)\le\varepsilon$ and non-strict margins at $a_k$ follow by continuity from safety on $I_{k-1}$, so they cannot be the \textit{first} failure at an event point, but they are checked directly anyway). Then $s^*=a_k$ and $C_{\mathrm{safe}}=[0,a_k)$ if $a_k>0$.
+
+2. \textit{Immediate interval failure:} $G_t\ne G_0$ on $I_k$ (representative point), or a function/margin inequality is violated for $t$ arbitrarily close to $a_k$ from above. Then $s^*=a_k$ and $C_{\mathrm{safe}}=[0,a_k]$ (resp. $C_{\mathrm{safe}}=\{0\}$ if $a_k=0$): the endpoint itself is safe, but no positive extension is. For $E$ and the margins this case means a threshold equation already holds at $a_k$ ($E(a_k)=\varepsilon$ or $d=\rho g_0$) with immediate violation after it; a strict margin cannot fail this way, since $d_{x,\ell}(a_k)>0$ and continuity give a safe neighbourhood.
+
+3. \textit{Interior crossing:} the smallest root $r\in I_k$ of a non-identically- zero affine threshold equation at which the corresponding inequality starts to be violated (for non-strict inequalities violation starts immediately after $r$; for strict inequalities it starts at $r$ itself). Then $s^*=r$; $C_{\mathrm{safe}}=[0,r]$ if every constraint attaining $r$ is non-strict (equality $E(r)=\varepsilon$ or $d(r)=\rho g_0$ is allowed, and $G_r=G_0$ because $r\notin\mathcal G$ so $G_r$ equals the interval graph, already checked), and $C_{\mathrm{safe}}=[0,r)$ if a strict constraint attains $r$ ($d_{x,\ell}(r)=0$, $\ell<c$) or $r$ equals an exclusive cap.
+
+4. \textit{Cap or end of path:} no failure before $t_{\max}$ (resp. $1$). Then $s^*=t_{\max}$ (resp. $1$). Since $t_{\max}$ is included in $\mathcal G$ (§4.6.1), the conditions at the cap point are checked by direct reconstruction, also when the cap coincides with a geometric event; the result is closed ($C_{\mathrm{safe}}=[0,t_{\max}]$) if the cap is inclusive and the conditions hold at $t_{\max}$, open ($C_{\mathrm{safe}}=[0,t_{\max})$) if the cap is exclusive, and case (iv).1 with $s^*=t_{\max}$ if a condition fails at the cap point itself. The scan does not examine any piece beyond $t_{\max}$.
+
+In all cases: $s^*$ itself is safe if and only if the three conditions hold at $t=s^*$ and the declared cap, if any, permits that point; $C_{\mathrm{safe}}$ is $[0,s^*]$, $[0,s^*)$, or $\{0\}$ accordingly. Later intervals that become safe again do not extend $C_{\mathrm{safe}}$.
+
+(v) \textbf{Relation to $\mathcal T/\mathcal U/\mathcal B/\mathcal R$.} Whole-path safety on $[0,1]$ is decided on $\mathcal G$ plus interval representatives (§3.4). The maximum safe prefix needs in addition the interior crossings of (iv).3, which are exactly the points of $\mathcal R$ that are \textit{first violations}; $\mathcal R$ also contains recovery crossings (where a violated inequality becomes satisfied again) and roots lying after an earlier failure, none of which affect $s^*$. Hence $s^*$ is \textbf{not} in general $\min\mathcal R$, and bisection is only a numerical approximation to it, not an exact determination.
+
+\textit{Proof.} (i)–(ii) are the Lemma plus §4.1/§4.4 constancy/affinity on each $I_k$; finiteness is finiteness of $\mathcal G$, of templates and bases, of output components, and of designated points and competing classes. Rationality: candidate coefficients are determinants of rational matrices, affine roots are $-p/q$ with rational $p,q$, representatives may be taken as midpoints of consecutive points of $\mathcal G$. (iii) is the $p=q=0$ case of an affine inequality. For (iv), $C_{\mathrm{safe}}$ is an initial interval by monotonicity of the whole-path condition: if $[0,s_2]$ is safe and $s_1\le s_2$ then $[0,s_1]$ is safe. The scan examines points of $[0,1]$ in increasing order and, by the Lemma and §4.1/§4.4, its verdict on each $a_k$ and each $I_k$ is exact and complete for that piece: on $I_k$ topology is constant, and the function/margin conditions are exactly the finite affine system of (ii), whose first violation in $I_k$ (infimum of violated points) is computed constraint by constraint — for $h(t)=p+qt\le0$ with affine extension to $[a_k,a_{k+1}]$: no violation in $I_k$ if $h\le0$ throughout or $h\equiv0$; first violation infimum $a_k$ if $h(a_k)>0$ or ($h(a_k)=0$ and $q>0$); first violation infimum the root $r\in I_k$ if $h(a_k)<0< h(a_{k+1})$ in the crossing direction; a root exactly at $a_{k+1}$ defers to the direct check at $a_{k+1}$. Strict inequalities $h(t)<0$ are analogous, with violation including the root itself and $h\equiv0$ violated throughout. (Under the scan invariant that $a_k$ is safe, $h(a_k)>0$ for a margin constraint and $h\equiv0$ for a strict constraint cannot occur, by continuity of the margins; for an error candidate, $h(a_k)>0$ with the candidate feasible on $I_k$ would contradict the one-sided limit bound $\|L_{a_k}\|\le E(a_k)$ of the Section 4.2 proof. The algorithm nevertheless treats these branches as immediate failure, so it is correct also as a standalone procedure on any candidate family of the stated form.) Therefore the first piece in which the scan finds a failure contains $\inf\{t:\text{some condition fails at }t\}$, and the case distinction is exactly whether that infimum is an event point at which a condition fails (case 1), an event point that is itself safe with failure arbitrarily close after it (case 2), or an interior root (case 3); openness is decided by whether the conditions hold at $s^*$ itself, as stated. Case 4 is exhaustion of the scan. (v) restates (iv) in the language of §3.4. $\square$
+
+\textbf{Remark (endpoint behaviours).} The cases of (iv) are illustrated by the following endpoint behaviours: coincident cutting lines (degenerate) can give a topology interval $[0,1/2)$, i.e. case (iv).1 with $G_{1/2}\ne G_0$; a cutting facet merely touching the domain boundary can give $[0,1/2]$, i.e. case (iv).2 with $G_{1/2}=G_0$ but a different graph immediately after; and a function-first crossing can give a joint interval $[0,1/4]$, i.e. case (iv).3 with a non-strict error crossing. Explicit constructions for these endpoint behaviours are omitted; they illustrate the case distinction and are not used in the proof.
+
+\subsubsection*{4.6.4 Algorithm (direct solution of the safe prefix)}
+\textbf{Input:} path, $f_0$, $\varepsilon$, $\rho$, designated points, optional cap $(t_{\max},\text{inclusive/exclusive})$. \textbf{Output:} $(s^*,\text{closed/open})$, i.e. $C_{\mathrm{safe}}$ as $[0,s^*]$, $[0,s^*)$ or $\{0\}$, plus the attaining constraint(s) as the rejection reason.
+
+1. Build $\mathcal T,\mathcal U,\mathcal B$ (§4.1, §4.2, §4.4; including $\Omega$ facet rows and, for the original-reference error, original-cell rows), add $0$, $1$ and, if a cap is declared, $t_{\max}$ itself, form $\mathcal G$, sort exactly, deduplicate. The scan never proceeds beyond $t_{\max}$: pieces after the cap are not examined, and if $t_{\max}$ coincides with a geometric event it is a single point of $\mathcal G$, reconstructed directly like any other event point.
+
+2. Check the premise at $a_0=0$ directly ($G_0$, $E(0)$, margins incl. strict ties). If it fails, report "starting point not qualified" and stop; do not output a prefix.
+
+3. For $k=0,1,\dots$: let $a=a_k$, $b=a_{k+1}$, with $b\le t_{\max}$ whenever a cap is declared (since $t_{\max}\in\mathcal G$, no interval $I_k$ straddles the cap; the last interval examined ends at $t_{\max}$).
+
+a. \textit{Topology on $I_k$:} reconstruct $G$ at one representative point (e.g. the midpoint). If $G\ne G_0$, return $(a,\text{closed})$ (case (iv).2; $\{0\}$ if $a=0$).
+
+b. \textit{Affine systems on $I_k$:} enumerate feasible candidate vertices of the common refinement on $I_k$ and form the two affine inequalities per candidate component (Theorem (ii)); form the affine margin inequalities (non-strict and strict) for all designated points and competing classes. Discard identically-zero non-strict threshold functions as satisfied on $I_k$ (identity intervals, Theorem (iii)); an identically-zero strict function means failure at or before $a$ and should have stopped the scan — report it as such rather than silently continuing.
+
+c. Compute, per inequality, the first-violation infimum in $I_k$ as in the proof; take the minimum $r$ over all inequalities, recording which constraints attain it and whether any is strict. If $r=a$, return $(a,\text{closed})$ (case (iv).2). If $a<r<b$, return $(r,\text{closed})$ if all attaining constraints are non-strict, else $(r,\text{open})$ (case (iv).3).
+
+d. \textit{Event point $b$:} reconstruct $G_b$, $E(b)$ and the margins at $b$ exactly and directly (never by dividing by a basis determinant that vanishes at $b$). If any condition fails at $b$, return $(b,\text{open})$ (case (iv).1). If $b=t_{\max}$ and all conditions hold at $b$: return $(t_{\max},\text{closed})$ for an inclusive cap, and $(t_{\max},\text{open})$ for an exclusive cap (the cap point itself is then not an admissible prefix endpoint even though the three conditions hold there). Otherwise continue with $k+1$.
+
+4. If the scan reaches $1$ (or an inclusive cap) with no failure, return $(1,\text{closed})$ (resp. $(t_{\max},\text{closed})$); if it reaches an exclusive cap with no earlier failure, return $(t_{\max},\text{open})$.
+
+\textbf{Correctness points.} (1) Coverage: $\mathcal G$ plus the open intervals $I_k$ partition $[0,1]$, and each piece is decided exactly (Lemma, §4.1, §4.4), so no failure can hide between sample points. (2) Order: the scan returns the \textit{first} failure, so recovery intervals after $s^*$ are correctly ignored. (3) Degeneracy: identically-zero determinants produce no candidate and no event; identically-zero threshold functions are identity intervals, handled in step 3b, not as finite events; coincident roots are deduplicated in $\mathcal G$ and simultaneous attaining constraints are combined in step 3c (one strict attaining constraint makes the endpoint open). (4) Endpoint openness is never inferred from one-sided limits: event points are reconstructed (step 3d), interior roots are classified by strictness (step 3c), and immediate interval failure keeps the safe left endpoint closed (steps 3a, 3c). (5) Cost: the procedure is finite but not polynomial in general — templates and bases are the same combinatorial objects as in §5 (per template at most $\binom{M}{d}+\binom{M}{d+1}+M(d+1)$ candidate expressions, $M$ constraint columns); screening/dispatch strategies of §5 may change computation order but must not change the returned $(s^*,\text{open/closed})$. No speedup or significance claim is made here.
+
+\subsubsection*{4.6.5 Scope remarks for this section}
+Three conventions delimit the scope of the theorem and should be kept in mind when applying it. First, vertex identity is by label (Section 3.2, Appendix A.0): the topology condition compares labelled graphs, and tracking geometric cells continuously is a different notion not covered here. Second, the candidate sets $\mathcal T$ and $\mathcal U$ are assumed to include the $\Omega$ facet rows and, for the original-reference error, the original-cell rows (Section 4.6.1); including extra rows only enlarges the candidate sets, while an implementation omitting them must prove an equivalent candidate set to inherit the guarantee. Third, the cap $t_{\max}$ is an input in normalised parameter units; a sign-crossing step-length cap from an implementation ($w\Delta<0$) must be converted by $t<|w|/|\Delta|$ (Section 4.6.1), and that conversion has not been independently verified against any particular candidate-generation code. The explicit enumeration of the designated-point breakpoint set $\mathcal B$ is given in Proposition A.7.
+
+The way the three certificates combine deserves emphasis: they share the same geometric event partition, with budget and margin threshold crossings solved separately (Section 3.4), but protect different objects, and passing any one of them implies neither of the other two. Constancy of the labelled graph constrains only the activation geometry, and the output can still drift substantially; a budgeted functional error bounds only the logit deviation, and when the original margin is less than twice the budget the classification can still flip; retaining the finite-point margins does not control the outputs at undesignated inputs. The acceptance condition must therefore require all three to hold along the whole path, and the experiments report rejection reasons separately, to avoid misreading a pass on a single indicator as overall safety. Conversely, the three failure modes differ, which makes the rejection reason itself diagnostic information: a topological rejection indicates a change in geometric structure, a functional rejection indicates excessive output drift, and a margin rejection indicates erosion of the classification boundary at the designated points. The analytic counterexamples above and in Appendix A.9 isolate these three failures separately, showing that checking only the endpoints, only the region count, or only the accuracy misses at least one of them.
+
+Another boundary running through the whole draft is the scope of the word "exact". Exact means that, when the network parameters, the coefficients defining the input polyhedron, the designated-point coordinates, the error budget, and the margin retention ratio are all rational (or otherwise exactly represented) and exact arithmetic is used, the event set, graph reconstruction, and peak evaluation do not depend on floating-point tolerances; it does not guarantee identical rounding behaviour in floating-point inference, nor does it guarantee anything about the randomness of training. When the original model is converted from floating-point coefficients to a quantization grid, the quantization error must be computed exactly and reported separately from the pruning error: the accuracies and prediction changes of the original floating-point model, the quantized starting point, and the pruned model are listed separately, avoiding attributing changes caused by quantization to pruning, or vice versa.
+
+\section*{5 Algorithm and Cost}
+The basic certificate-checking procedure is: enumerate the templates and candidate events, reconstruct the labelled graph exactly with rational arithmetic at each event point (under the rationality assumptions of Section 3), take a representative point in each open interval, evaluate the functional error at event points via the vertices of the common refinement, and check the margins at the finitely many breakpoints; for the maximum safe prefix, additionally solve the threshold-crossing equations $E(t)=\varepsilon$ and $g(t)=\rho g_0$ exactly inside each geometric interval, since a crossing may lie in the interval interior rather than at a geometric event; a step is accepted only if all three conditions hold along the whole path, after which the next step is re-certified and the accumulated deviation is controlled relative to the original reference. An endpoint necessary-condition screen can first exclude candidates already violating a condition at the endpoint, but candidates passing the screen still require the full check. Exact thresholds come from event enumeration together with these exactly solved threshold crossings; bisection is only a numerical approximation and produces no exact boundary.
+
+The main source of cost is combinatorial: the number of templates grows exponentially in the hidden units in the worst case, and the candidate expressions per template are of order at most $\binom{M}{d}+\binom{M}{d+1}+M(d+1)$ ($M$ being the number of constraint columns); this paper does not claim overall polynomial time. A sequence of acceleration stages reduces repeated geometric work stage by stage without changing the certificate specification or the decision outcomes: branch bounds and box-face incompatibility bounds exclude impossible bases, and incremental activation exploration with streaming peaks reduces storage; feasible-trajectory events maintain the topology incrementally, and lifted slicing handles higher dimensions; streaming edge lines generate true edges vertex by vertex without storing a global edge list. The two subsequent cost-aware attempts gave negative or undifferentiated results: hybrid search with multi-level caching (HCR) instead increased total time by $2.58\%$ and was faster on only $4/9$ models; the dual-cost adaptive attempt A reduced the summed time relative to the baseline by $7.8\%$, but $0/6$ models had lower peak RSS, and it was slower than the exploratory comparison. A lean-geometry stage instead pursued lean geometry and incremental computation (CSR tight-constraint indexing, sparse exact dot products, clipping-intersection reuse, incremental rank); its complete version C, on six new-seed $6$–$8$-dimensional models, reduced the summed wall-clock time relative to the streaming-edge-lines baseline from $102.62$ to $76.73$ seconds ($1.34\times$), faster on $6/6$, and is designated the \textbf{conservative default}. For the timing comparison that follows, B denotes the frozen lean-geometry implementation C (the conservative-default baseline), R denotes B with exact gcd, rational-normalisation and comparison primitives, and T denotes R with indexed deferred trajectory reconstruction. The deferred-trajectory T defers construction of trajectory vectors on top of the exact big-integer fast path, and was validated in two repeated rounds under the same protocol (4 models $\times$ B/R/T per round): on the 3 commonly successful models (9–11 dimensions) T was faster in wall-clock time than both B and R (6/6 pairings; reductions B$\to$T $7.97\%$ in round one and $5.67\%$ in round two, R$\to$T $8.06\%$ and $7.14\%$), while B$\to$R was slightly slower in both rounds ($-0.10\%$, $-1.58\%$); on the 12-dimensional model B/R timed out at 180 seconds in both rounds, T completed in $174.5$ seconds in round one and also timed out in round two (a generally slower environment). The 9 runs completed in both rounds agreed column by column. The sample is only 3 models and the two rounds are not independent, so no statistical significance is claimed; T is listed only as a \textbf{candidate strategy} and does not replace C; for timeouts only the completion rate within the limit is compared, the limit value is not substituted for a completion time, and no speedup factor is computed. Timing baselines differ across batches, and factors cannot be chained multiplicatively.
+
+Specifically, the branch bounds exploit the rank-one structure to exclude impossible basis subtrees wholesale: if the already-selected columns are rank-deficient at both ends of the path, every minor vanishes at both ends and hence identically along the segment; the box-face incompatibility bound uses concave/convex envelopes to determine that a column cannot be active within a prefix, removing it from the basis candidates while retaining the original inequality. Incremental activation exploration treats the per-neuron decisions as a search tree and prunes provably empty branches with conservative outer approximations; nonempty branches still solve the true trajectory, and safety is never decided heuristically. The lifted slicing turns a single-coordinate path into a moving slice of a polytope one dimension higher, whose slice vertices arise exactly from the original vertices on the slice and the intersections cutting original edges, without requiring nondegeneracy; the topology can change only at endpoints of feasible-trajectory intervals and at whole-column-vanishing events, so the adjacency of affected masks can be updated incrementally and the rest is not recomputed. The streaming edge lines determine true edges by the rank of the common tight-constraint columns, screening candidates vertex by vertex with bit columns and generating edges on the spot, avoiding storage of a global edge list and of pairwise deduplication sets; the strict same-side event exclusion removes only events strictly of one sign over the whole interval, while endpoint-zero or sign-changing events are always retained. The common principle of these changes is that screening and dispatch decide only the computation order and workload, while the safety decision always returns to the exact event check; errors in cost estimation affect only time, not the acceptance sequence. The negative results of the hybrid-search and dual-cost adaptive attempts illustrate the cost side of this principle — cache maintenance, eviction, and memory overhead can offset the search savings, and more cache levels do not mean higher efficiency — so the final conservative default returns to the lean implementation C without geometric caching, and the candidate T likewise enables no cross-round cache.
+
+\section*{6 Experiments}
+All experiments use small quantized ReLU models (mostly two-dimensional inputs, two hidden layers, $1/32$ quantization), with a functional budget of $10\%$ of the original logit range and margin protection given by the half-margins at designated training points. Below, "average accuracy" always means the model-equal-weight macro average, not the pooled per-instance average (for example, in the 20-model experiment the certificate method's macro average is $82.85\%$ while the pooled average is $69.41\%$); paired differences are reported together with medians and win/tie/loss counts. The results are descriptive paired results with possibly overlapping splits; no claim of statistical significance or general advantage is made, and negative, timeout, and undifferentiated results are retained.
+
+For certificate pruning on small models, in the planned main experiment (9 models) the certificate method and equal-budget magnitude pruning removed exactly the same connections and obtained identical test accuracies, not supporting "the certificate method has higher accuracy"; four models had globally constant outputs at the starting point, a degeneracy of extremely narrow networks rather than an effect of pruning. The results on 20 models under a pre-locked protocol (five new splits for each of four datasets) are shown in Table 1: the mean paired difference is positive but the median is zero, driven by a few large-win models, and there are clear negative examples — on Wine seed 229 the certificate method's $86.11\%$ is below equal-budget magnitude pruning's $88.89\%$; on Digits seed 223 both methods selected the same set, safe for the graph along the whole path, yet accuracy still fell from $60.56\%$ to $46.11\%$, showing that the dual certificate is not a label-invariance certificate. For quantized fine-tuning, in an equal-budget comparison on 12 models, the macro-average advantage of certificate ordering over magnitude pruning shrank from $1.78$ percentage points before fine-tuning to $0.21$ percentage points after; the pass rate of the three endpoint conditions after fine-tuning was low (Table 1), and passing at the endpoints does not guarantee that the fine-tuning trajectory is acceptable along the whole path. In certificate-guided coordinate fine-tuning (Proposition A.9), all 69 accepted updates passed independent rechecking and 27 were selected; the training cross-entropy decreased by about $0.15\%$ relatively, but there was no test-label change and no accuracy improvement was obtained; the endpoint-only comparison produced the same acceptance sequence as the whole-path check in this batch, and no additional rejections due to interior events were observed, so its necessity is supported by the analytic counterexample rather than by this batch of experiments.
+
+Descriptive breakdowns recomputed from the result files (macro averages; no significance claim) sharpen the picture. In the 20-model experiment, of 530 candidate examinations, 27.2\% were accepted, 67.0\% were rejected for endpoint graph mismatch, and 5.8\% for endpoint functional budget, so the topology condition was the main filter and the budget secondary. Per-dataset mean paired differences (certificate minus equal-budget magnitude, $n=5$ models each) were Iris $0.00$ pp, Wine $+6.67$ pp, Breast Cancer $+21.75$ pp, and Digits $+4.72$ pp. The quantized starting point had macro-averaged accuracy $83.40\%$; relative to it, the certificate method changed by $-0.55$ pp and equal-budget magnitude pruning by $-8.84$ pp. For the deferred-trajectory timing, the B$\to$R reductions were $-0.10\%$ and $-1.58\%$ in the two rounds (R alone was slightly slower in both), whereas B$\to$T and R$\to$T reductions were $7.97\%$/$5.67\%$ and $8.06\%$/$7.14\%$ respectively (Section 5, Table 2); these are descriptive paired results on 3 commonly successful models, with no significance claim.
+
+In the experimental design, the ordering, acceptance, and stopping of pruning candidates use no validation or test labels, fine-tuning model selection uses only the validation set, and the test set is used only for reporting; equal-budget comparisons fix the actual number pruned, fixed-demand comparisons are listed separately, and the two are not conflated. Data preprocessing scales to the box domain using training-set statistics only, with out-of-domain samples clipped and counted; Digits is reduced to two dimensions by training-set PCA, the two principal components explaining about $28.35\%$–$28.66\%$ of the variance, so its accuracy cannot be compared directly with full-dimensional high-capacity models, and Breast Cancer serves only as a public classification benchmark with no clinical claim. Certificate auditing additionally rechecks the graph and peaks of accepted paths by independent vertex enumeration or different geometric constructions; this is an implementation cross-check, not third-party formal verification. Timings are paired measurements in the same environment, affected by load and execution order, and support only order-of-magnitude and relative comparisons, not hardware performance claims.
+
+\begin{table}[H]\centering
+\textbf{Table 1　Key pruning and fine-tuning results (macro averages; negative results retained)}
+
+\vspace{0.5em}\small\begin{tabular}{>{\raggedright\arraybackslash}p{0.21\textwidth}>{\raggedright\arraybackslash}p{0.21\textwidth}>{\raggedright\arraybackslash}p{0.21\textwidth}>{\raggedright\arraybackslash}p{0.21\textwidth}}
+\hline
+Experiment & Scale & Main numbers & Negative / undifferentiated \\
+\hline
+Certificate pruning & 20 models & Certificate $82.85\%$, equal-budget magnitude $74.56\%$; paired difference mean $+8.29$ pp, median $0.00$ pp, range $-2.78$ to $+54.39$ pp; actually pruned $144/398$ connections, demand attainment $72.73\%$, $5/20$ models reached the target & Wine 229 negative paired difference; Digits 223 large accuracy drop; median zero \\
+Original-reference ablation & 12 models & Same-path original-reference mean deviation $2.68\%$ vs. segment-wise sum $3.55\%$ (strictly tighter on 8 models, equal on 4); margin protection pruned 11 fewer connections & No equal-budget accuracy advantage observed for margin protection (equal on 12 models) \\
+Equal-budget fine-tuning comparison & 12 models, 81 connections pruned in total & Certificate vs. magnitude $+1.78$ pp (before fine-tuning) $\to$ $+0.21$ pp (after); random masks $48.61\%\to69.25\%$ & Three endpoint conditions after fine-tuning: certificate $3/12$, magnitude $1/12$, random $0/60$ \\
+Certificate-guided fine-tuning & 12 models & 69 updates accepted, 27 selected; maximum whole-path error of selected prefixes $4.10\%$; training CE relative decrease about $0.15\%$ & No test accuracy improvement; 5 models retained the starting point \\
+\hline\end{tabular}\end{table}
+
+Cost-strategy results are shown in Table 2. Each row is a same-batch, same-model pairing; baselines differ across rows and cannot be chained; no significance is claimed even with two validation rounds (sample of 3 models).
+
+\begin{table}[H]\centering
+\textbf{Table 2　Certificate-solving cost strategies (same-batch pairings; timeouts retained)}
+
+\vspace{0.5em}\small\begin{tabular}{>{\raggedright\arraybackslash}p{0.29\textwidth}>{\raggedright\arraybackslash}p{0.29\textwidth}>{\raggedright\arraybackslash}p{0.29\textwidth}}
+\hline
+Strategy & Result & Boundary \\
+\hline
+Branch bounds + incremental geometry & Mean total time $24.670\to19.447$ s ($1.27\times$), faster on $8/10$ models & Slightly slower on 2 narrow models \\
+Incremental topology + lifted slicing & Wall-clock $2.26\times$; on new $8$–$10$-dimensional models the old method timed out at 90 s in all first-round runs, the new method completed all six runs & No exact speedup ratio reported when only the new version completes \\
+Streaming edge lines & Control-group sum $62.12\to35.71$ s ($1.74\times$), time and RSS improved on $8/8$ & Nominal width includes inactive units \\
+Hybrid search + caching (HCR) & Sum $131.34\to134.73$ s ($0.97\times$), faster on $4/9$, lower RSS on $0/9$ & Negative result; did not replace the baseline \\
+Dual-cost adaptive attempt A & $7.8\%$ reduction vs. baseline, faster on $5/6$ & Lower RSS on $0/6$; slower than the exploratory comparison \\
+Lean geometry C (conservative default; baseline B) & $102.62\to76.73$ s ($1.34\times$), faster on $6/6$, lower RSS on $3/6$ & Three architectures $\times$ two seeds, two timing rounds \\
+Deferred-trajectory T (candidate; R is B with exact arithmetic primitives) & Faster in 6/6 pairings on the 3 commonly successful models over two rounds; B$\to$T reductions $7.97\%$/$5.67\%$, R$\to$T $8.06\%$/$7.14\%$ & B$\to$R slightly slower in both rounds; on the 12-dimensional case B/R timed out in both rounds and T completed in round one but timed out in round two; no factor computed; no significance claimed \\
+\hline\end{tabular}\end{table}
+
+\textbf{Reproducibility.} Code and result files reproducing the analytical counterexample, the 20-model paired comparison, and both deferred-trajectory timing rounds are available from the author in a reproducibility package; headline numbers can be recomputed from the included result files with the Python standard library alone, while full retraining requires the pinned environment (Python 3.12.16, scikit-learn 1.8.0; Node v24.24.0 for timing round 1). Absolute wall-clock times are machine-dependent and the 12-dimensional case timed out in most runs; all comparisons are descriptive, with no significance claim.
+
+\section*{7 Limitations and Open Problems}
+First, the scope is limited to a fixed bounded domain, a fixed architecture, single-parameter paths, and small quantized models; the high-dimensional experiments use narrow two-hidden-layer networks, and the $9$–$12$-dimensional results come from the same batch of models over two rounds with architecture, seed, and dataset varying simultaneously, so the effect of dimension cannot be isolated and the results cannot be extrapolated to wider or deeper networks. Second, what is protected is the labelled adjacency graph, the global logit error relative to the original reference, and the half-margins at finitely many designated points; this is not equivalent to homeomorphism of the full complex, unchanged global classification, or an accuracy guarantee; the functional budget and the half-margin ratio are hyperparameters chosen in advance, and their sensitivity has not been studied systematically. Third, exact solving remains subject to the combinatorial explosion of templates and bases, and the worst-case complexity is not eliminated; every cost-strategy speedup has applicability conditions and counterexamples, and the candidate strategy T now has two validation rounds but a sample of only 3 models with the 12-dimensional completion not reproduced, so the conservative default remains C. Fourth, the evidence chain still has open ends: the propositions have not undergone independent academic review, the novelty check is a directed search rather than an exhaustive one (candidate gap only, not a priority claim), and several definitional conventions delimit the scope of the results, as discussed in Sections 4.6.5 and A.10 (vertex identity by labels, candidate-set rows, and the meaning of a validation-selected prefix); the step-length conversion and the explicit breakpoint enumeration are fixed in Sections 4.6.1 and A.7 respectively, but their correspondence with any particular implementation has not been independently verified. Fifth, the experiments mostly reuse previously used datasets with possibly overlapping splits, the fine-tuning comparisons do not include complete baselines such as iterative retraining or weight rewinding, and long-running timing results are machine-dependent and were not all rerun under a single environment; negative and timeout results are retained above, and no significance claim is made. Open problems include: the boundary of vertex identification by labels (affecting the statements of Propositions A.3 and A.9), certificates for simultaneous multi-parameter updates, global classification-region certificates, and the acceptable range of certificate cost on real-scale models.
+
+The priority order of future work should likewise follow the evidence gaps rather than the performance numbers. First, independent mathematical review and an exhaustive literature comparison, to confirm the statement boundaries of the joint framework and its overlap with existing work; second, validating the candidate strategy T with repeated reversed pairings while controlling architecture and effective switching width, to decide whether it can be promoted from candidate to default; third, measuring the actual distribution of certificate cost on wider, deeper, higher-dimensional trained models, including timeout rates and memory peaks, rather than reporting only speedups on successful cases; fourth, completing the baselines (iterative prune-and-retrain, weight rewinding, distributions over multiple random-pruning masks) and unused external data, so that accuracy comparisons have an interpretable reference. Until these are done, the positioning of this paper is a work report on an exact certificate framework and its computability, and it should not be rewritten as a claim of general pruning advantage or large-scale scalability.
+
+\section*{8 Conclusion}
+This paper formulates pruning/fine-tuning by continuously zeroing or updating a single weight as a triple-certificate problem decidable exactly at finitely many events: the labelled dual graph remains unchanged along the whole path, the functional error relative to the original reference never exceeds the budget along the whole path, and the classification margins at finitely many designated points are retained throughout. The core fact is that endpoint checking is insufficient — the cell count and the graph can change midway and recover, and functional-error peaks and classification flips can occur only in the interior of the path — while the rank-one structure reduces these whole-path properties to exact checks at finitely many events and breakpoints. The experiments show that this protection is practically executable on small quantized models and can reject geometrically unsafe candidates, but it does not guarantee an accuracy advantage, and fine-tuning does not automatically inherit the path certificate; solving cost can be reduced stage by stage, yet every stage's speedup has conditions and negative examples. The most solid claims at present are the exact equivalences and the measured workloads, rather than general performance or novelty conclusions.
+
+\section*{References}
+[1] J. Richter-Gebert and G. M. Ziegler, "Oriented matroids," in \textit{Handbook of Discrete and Computational Geometry}, 3rd ed., J. E. Goodman, J. O'Rourke, and C. D. Tóth, Eds. Boca Raton, FL, USA: CRC Press, 2017, ch. 6, pp. 159–184, doi: \nolinkurl{10.1201/9781315119601}.
+
+[2] M. C. Brandenburg, J. A. De Loera, and C. Meroni, "The best ways to slice a polytope," \textit{Mathematics of Computation}, vol. 94, no. 352, pp. 1003–1042, 2025, doi: \nolinkurl{10.1090/mcom/4006}. arXiv:2304.14239.
+
+[3] M. Masden, "Algorithmic determination of the combinatorial structure of the linear regions of ReLU neural networks," \textit{SIAM Journal on Applied Algebra and Geometry}, vol. 9, no. 2, pp. 374–404, 2025, doi: \nolinkurl{10.1137/24M1646996}. arXiv:2207.07696.
+
+[4] A. Berzins, "Polyhedral complex extraction from ReLU networks using edge subdivision," in \textit{Proceedings of the 40th International Conference on Machine Learning (ICML)}, PMLR 202, 2023, pp. 2234–2244.
+
+[5] B. Sattelberg, R. Cavalieri, M. Kirby, C. Peterson, and R. Beveridge, "Locally linear attributes of ReLU neural networks," \textit{Frontiers in Artificial Intelligence}, vol. 6, art. 1255192, 2023, doi: \nolinkurl{10.3389/frai.2023.1255192}.
+
+[6] H. Jamil, Y. Liu, C. M. Cole, N. Blanchard, E. J. King, M. Kirby, and C. Peterson, "Dual graphs of polyhedral decompositions for the detection of adversarial attacks," in \textit{2022 IEEE International Conference on Big Data (Big Data)}, 2022, pp. 2913–2921, doi: \nolinkurl{10.1109/BigData55660.2022.10020880}. arXiv:2211.13305.
+
+[7] Y. Liu, C. M. Cole, C. Peterson, and M. Kirby, "ReLU neural networks, polyhedral decompositions, and persistent homology," in \textit{Proceedings of the 2nd Annual Workshop on Topology, Algebra, and Geometry in Machine Learning (TAG-ML)}, PMLR 221, 2023, pp. 455–468. arXiv:2306.17418.
+
+[8] V. Bosca, T. Rask, S. Tanweer, A. R. Tawfeek, and B. Stone, "Topological signatures of ReLU neural network activation patterns," in \textit{Proceedings of the 1st Conference on Topology, Algebra, and Geometry in Data Science (TAG-DS 2025)}, PMLR 321, 2026, pp. 287–301. arXiv:2510.12700.
+
+[9] J. E. Grigsby and K. Lindsey, "On transversality of bent hyperplane arrangements and the topological expressiveness of ReLU neural networks," \textit{SIAM Journal on Applied Algebra and Geometry}, vol. 6, no. 2, pp. 216–242, 2022, doi: \nolinkurl{10.1137/20M1368902}.
+
+[10] J. E. Grigsby, K. Lindsey, R. Meyerhoff, and C. Wu, "Functional dimension of feedforward ReLU neural networks," \textit{Advances in Mathematics}, vol. 482, Part C, art. 110636, Dec. 2025, doi: \nolinkurl{10.1016/j.aim.2025.110636}. arXiv:2209.04036.
+
+[11] J. E. Grigsby, K. Lindsey, and D. Rolnick, "Hidden symmetries of ReLU networks," in \textit{Proceedings of the 40th International Conference on Machine Learning (ICML)}, PMLR 202, 2023, pp. 11734–11760. arXiv:2306.06179.
+
+[12] J. Sherman and W. J. Morrison, "Adjustment of an inverse matrix corresponding to changes in the elements of a given column or a given row of the original matrix (abstract)," \textit{Annals of Mathematical Statistics}, vol. 20, p. 621, 1949, doi: \nolinkurl{10.1214/aoms/1177729959}; and "Adjustment of an inverse matrix corresponding to a change in one element of a given matrix," \textit{Annals of Mathematical Statistics}, vol. 21, no. 1, pp. 124–127, 1950, doi: \nolinkurl{10.1214/aoms/1177729893}.
+
+[13] L. B. Willner, "On parametric linear programming," \textit{SIAM Journal on Applied Mathematics}, vol. 15, no. 5, pp. 1253–1257, 1967, doi: \nolinkurl{10.1137/0115107}.
+
+[14] Y. Alexandr and G. Montúfar, "Constraining the outputs of ReLU neural networks," arXiv:2508.03867, 2025. (Springer chapter version in press: in \textit{Theoretical Foundations of Deep Learning}, C. Bülte, M. Burger, M. Hein, G. Kutyniok, S. Pokutta, and I. Steinwart, Eds. Cham, Switzerland: Springer, 2027, pp. 3–42, doi: \nolinkurl{10.1007/978-3-032-19919-5_1}.)
+
+[15] T. Serra, X. Yu, A. Kumar, and S. Ramalingam, "Scaling up exact neural network compression by ReLU stability," in \textit{Advances in Neural Information Processing Systems 34 (NeurIPS 2021)}, 2021, pp. 27081–27093. arXiv:2102.07804.
+
+[16] O. Lahav and G. Katz, "Pruning and slicing neural networks using formal verification," in \textit{Proceedings of the 21st Formal Methods in Computer-Aided Design (FMCAD 2021)}, 2021, pp. 183–192, doi: \nolinkurl{10.34727/2021/isbn.978-3-85448-046-4_27}. arXiv:2105.13649.
+
+[17] B. Paulsen, J. Wang, and C. Wang, "ReluDiff: Differential verification of deep neural networks," in \textit{Proceedings of the ACM/IEEE 42nd International Conference on Software Engineering (ICSE 2020)}, 2020, pp. 714–726, doi: \nolinkurl{10.1145/3377811.3380337}. arXiv:2001.03662.
+
+[18] J. Cai, K.-N. Nguyen, N. Shrestha, A. Good, R. Tu, X. Yu, S. Zhe, and T. Serra, "Getting away with more network pruning: From sparsity to geometry and linear regions," in \textit{Integration of Constraint Programming, Artificial Intelligence, and Operations Research (CPAIOR 2023)}, Lecture Notes in Computer Science, vol. 13884. Cham, Switzerland: Springer, 2023, pp. 200–218, doi: \nolinkurl{10.1007/978-3-031-33271-5_14}.
+
+[19] C. Plate, C. Ganzer, M. Hahn, A. Klimek, H. Liu, S. Sager, K. Sundmacher, and H. Wilhelm, "Optimization with region-reduced ReLU neural networks," arXiv:2609.31380 [math.OC], 2026. (Preprint, v1 dated 25 Sep. 2026.)
+
+[20] M. Sotoudeh and A. V. Thakur, "Provable repair of deep neural networks," in \textit{Proceedings of the 42nd ACM SIGPLAN International Conference on Programming Language Design and Implementation (PLDI 2021)}, 2021, pp. 588–603, doi: \nolinkurl{10.1145/3453483.3454064}. arXiv:2104.04413.
+
+[21] G. Montúfar, R. Pascanu, K. Cho, and Y. Bengio, "On the number of linear regions of deep neural networks," in \textit{Advances in Neural Information Processing Systems 27 (NIPS 2014)}, 2014, pp. 2924–2932. arXiv:1402.1869.
+
+[22] B. Hanin and D. Rolnick, "Deep ReLU networks have surprisingly few activation patterns," in \textit{Advances in Neural Information Processing Systems 32 (NeurIPS 2019)}, 2019. arXiv:1906.00904.
+
+[23] S. Han, J. Pool, J. Tran, and W. J. Dally, "Learning both weights and connections for efficient neural network," in \textit{Advances in Neural Information Processing Systems 28 (NeurIPS 2015)}, 2015, pp. 1135–1143. arXiv:1506.02626.
+
+[24] J. Frankle and M. Carbin, "The lottery ticket hypothesis: Finding sparse, trainable neural networks," in \textit{International Conference on Learning Representations (ICLR 2019)}, 2019. arXiv:1803.03635.
+
+[25] T. Hoefler, D. Alistarh, T. Ben-Nun, N. Dryden, and A. Peste, "Sparsity in deep learning: Pruning and growth for efficient inference and training in neural networks," \textit{Journal of Machine Learning Research}, vol. 22, no. 241, pp. 1–124, 2021.
+
+[26] Y. LeCun, J. S. Denker, and S. A. Solla, "Optimal brain damage," in \textit{Advances in Neural Information Processing Systems 2 (NIPS 1989)}. San Mateo, CA, USA: Morgan Kaufmann, 1989, pp. 598–605.
+
+[27] A. Renda, J. Frankle, and M. Carbin, "Comparing rewinding and fine-tuning in neural network pruning," in \textit{International Conference on Learning Representations (ICLR 2020)}, 2020. arXiv:2003.02389.
+
+\section*{Appendix A. Proofs}
+Throughout: fixed compact full-dimensional convex polyhedral $\Omega\subset\mathbb R^d$, fixed finite-depth feedforward ReLU architecture, one parameter varying along $t\in[0,1]$, others fixed. Hidden units are numbered by layer and position, $M$ in total; $z_i(t,x)$ is the preactivation of unit $i$, continuous piecewise affine in $x$, continuous in $(t,x)$. Rationality assumptions for exact computation are those of §3.4; the finite-event arguments themselves hold for arbitrary real data.
+
+The propositions below are numbered A.1–A.9 and are self-contained under that numbering: A.1 is the rank-one/determinant-affinity lemma, A.2–A.3 the finite-event constancy of the labelled graph (first-layer case and general depth), A.4–A.5 the whole-path error maximum at event points, A.6 the original-reference merged complex, A.7 finite-point margin protection, A.8 the rank-one form for non-zeroing updates, and A.9 triple-certificate chaining under fine-tuning, including the exact counterexample showing that endpoint checks do not suffice.
+
+\subsection*{A.0 Definitions: labelled cells and the layered labelled graph with 0 labels}
+For $\sigma\in\{-1,0,+1\}^M$ let $S_\sigma(t)=\{x\in\Omega:\operatorname{sign}z_i(t,x)=\sigma_i\ \forall i\}$. $S_\sigma(t)$ is convex, by induction over layers: first-layer preactivations are globally affine, so their sign constraints are $\Omega$ intersected with half-spaces or hyperplanes; given the labels of the first $l-1$ layers, each layer-$l$ preactivation equals a fixed affine function $L_i^\sigma(t,\cdot)$ on that set (upstream outputs via the mask $\sigma$, units with $\sigma_i=0$ outputting $0$), and intersecting with $\{L_i^\sigma>0\}$, $\{L_i^\sigma=0\}$ or $\{L_i^\sigma<0\}$ preserves convexity. Hence each label corresponds to at most one cell; two disconnected full-dimensional cells with the same label cannot occur.
+
+If $S_\sigma(t)$ has nonempty interior, $P_\sigma(t)=\overline{S_\sigma(t)}$ is a \textbf{full-dimensional labelled cell}. Each coordinate is then either $\sigma_i=\pm1$ with $z_i$ of constant sign in the interior, or $\sigma_i=0$ with $L_i^\sigma(t,\cdot)$ identically zero — otherwise $\{L_i^\sigma=0\}$ has dimension at most $d-1$, contradicting nonempty interior. This is the \textbf{0-label rule}: 0 means locally identically zero on that cell, not "sign undetermined"; identically zero units produce no subdivision and do not duplicate $\pm$ cells.
+
+Enumeration uses binary templates $\tau\in\{-1,+1\}^M$ and weak-constraint polyhedra $P_\tau^{\le}(t)=\{x\in\Omega:\tau_iL_i^\tau(t,x)\ge0\ \forall i\}$. A full-dimensional $P_\tau^{\le}(t)$ may repeat: if $L_i^\tau$ is identically zero, $\tau_i=+1$ and $\tau_i=-1$ give the same polyhedron and the same downstream affine functions. \textbf{Deduplication:} relabel every identically zero coordinate as $0$, giving a unique canonical label $\sigma$ with $P_\tau^{\le}(t)=P_\sigma(t)$; conversely each $0$ coordinate of a canonical label may be changed to $\pm1$ arbitrarily without changing the weak polyhedron. Enumerating binary templates and deduplicating therefore enumerates exactly all full-dimensional labelled cells, without repetition or omission.
+
+The \textbf{graph} $G_t$ has vertices the full-dimensional labelled cells $(P_\sigma(t),\sigma)$; distinct vertices are adjacent iff $\dim(P_\sigma(t)\cap P_\rho(t))=d-1$. Graphs are compared by labels (vertices) and label pairs (edges); motion of cell geometry with $t$ does not affect vertex identity. The output layer does not enter $G_t$. Adjacency is shared-facet dimension, not Hamming distance (coincident hyperplanes can give adjacency with labels differing in two positions; Hamming distance one does not guarantee a shared facet in deep networks).
+
+\textbf{Scope remark (vertex identity).} Vertex identity by label is used throughout: two cells at different parameter values are the same vertex exactly when their labels agree. Tracking geometric cells continuously along the path is a different notion, not treated here; under that notion Propositions A.3 and A.9 would need to be restated, and the present results should not be read as covering it.
+
+\subsection*{Proposition A.1. Rank-one propagation and determinant affinity — known lemma}
+\textit{Positioning: known component (matrix determinant lemma; Willner 1967; see Section 2), stated here only in the form used below.}
+
+\textbf{Statement.} Fix a complete binary activation template. The augmented affine coefficient columns of all local preactivations (and of any output difference component, and of the $\Omega$ facet rows, which are constant) form a matrix $M(t)=M(0)+tuq^\top$ for fixed vectors $u,q$ depending on the template; i.e. the update has rank at most one. Consequently every square minor of $M(t)$, of any order, is affine in $t$: $\det N(t)=\det N(0)+t(\det N(1)-\det N(0))$ for any square submatrix $N(t)=N_0+tuv^\top$; a minor not identically zero has at most one isolated root.
+
+\textbf{Proof.} Before the edited layer nothing depends on $t$. At the edited unit, the preactivation changes by $-ta\,e_r\,(q^\top\tilde x)$ in the zeroing case ($\tilde x=(x,1)$, $q^\top\tilde x$ the relevant upstream activation, or the input coordinate for the first layer; $q=0$ gives no change), and analogously $t\Delta\,q^\top\tilde x$ for an update (A.8). Downstream, if a layer's preactivation difference is $tc\,q^\top\tilde x$ for a constant vector $c$, the next layer's is $tW D c\,q^\top\tilde x$ with $D$ the fixed template mask; induction gives the rank-one form for all rows, output rows included. For determinants, expand $\det(N_0+tuv^\top)$ by multilinearity in columns: any term taking the perturbation in two or more columns has those columns all proportional to $u$, hence determinant zero; only the constant term and the single-column perturbation terms survive, giving an affine function, and evaluating at $t=0,1$ gives the displayed interpolation form. No invertibility of $N_0$ is needed. $\square$
+
+\subsection*{Proposition A.2. Finite events: first-layer case}
+\textit{Scope note: stated for first-layer pruning with the second layer's local affine functions included; for deeper architectures Proposition A.3 is the applicable statement, and A.2 is retained only as its special case, as in Section 4.1.}
+
+\textbf{Statement.} For each binary template, collect the $\Omega$ boundary rows and all local preactivation rows; let $\mathcal T$ be the isolated roots in $[0,1]$ of (i) all $d$-th-order normal determinants, (ii) all $(d+1)$-th-order augmented determinants, (iii) all individual coefficient entries of each affine column, over all templates, together with $0,1$ (identically zero expressions give no isolated root; their zero status is retained). Then $G_t$ is constant on each open interval between consecutive points of $\mathcal T$. Checking all event points and one representative point in each open interval therefore decides necessarily and sufficiently whether $G_t=G_0$ along the whole path; the maximum graph difference is likewise attained on $\mathcal T\cup\{\text{representatives}\}$. Event points must be reconstructed exactly one by one.
+
+\textbf{Proof.} Let $I$ be such an open interval. (i) \textit{Zero status and deduplication are constant on $I$:} each coefficient entry is affine in $t$ with any root in $\mathcal T$, hence on $I$ it is either identically zero or never zero; so "column identically zero", the $0$-coordinate set of each canonical label, and the deduplication correspondence of A.0 are fixed on $I$. (ii) \textit{Feasibility and dimension are decided by determinant signs:} for a fixed template the weak polyhedron is bounded ($\Omega$ compact). For a basis $I_0$ of $d$ normal rows, the basis determinant is identically zero or never zero on $I$; when invertible, the intersection point $v_{I_0}(t)$ is given by Cramer's rule and every other row's residual there is a signed augmented determinant divided by the basis determinant, numerator and denominator of constant sign on $I$, so residual positive/negative/zero status is fixed. Hence each basis is feasible throughout $I$ or infeasible throughout, and two bases give the same vertex iff each intersection satisfies the other's basis equations — again decided by fixed residuals — so the vertex set and vertex coincidences are fixed. For a nonempty face $F$ with tight-row set $J$ (rows identically equality on $F$), $\dim F=d-\operatorname{rank}\{n_j:j\in J\}$: $\operatorname{aff}F$ is contained in $\{x:n_j^\top x=b_j,j\in J\}$, and conversely from $x_0\in\operatorname{relint}F$ small moves in the null space of the tight normals stay in $F$ since non-tight constraints are strict at $x_0$. $J$ is determined by vertex residuals (a row is tight on $F$ iff its residual vanishes at every vertex of $F$, and $F$'s vertices are among the fixed vertex set). The rank is decided by $d$-th-order minors: $\operatorname{rank}\{n_j:j\in J\}$ is the largest $r$ such that $r$ rows of $J$ extend, with $\Omega$ boundary normals, to a basis of $\mathbb R^d$ (independent sets extend by Steinitz exchange using the spanning boundary normals; dependent sets lie in no basis). These determinants do not change sign on $I$, so rank and face dimensions are fixed; in particular full-dimensionality of each template polyhedron, and hence the set of full-dimensional labelled cells, is fixed on $I$. (iii) \textit{Adjacency:} for distinct full-dimensional cells $P=P_\sigma(t)$, $Q=P_\rho(t)$,
+
+$$P\cap Q=\{x\in P:z_i(t,x)=0\ \forall i\text{ with }\sigma_i\ne\rho_i\}.$$
+
+($\subseteq$) If $\sigma_i=-\rho_i\ne0$, opposite weak signs force $z_i=0$ on $P\cap Q$; if $\rho_i=0$, $z_i$ is identically zero on the interior of $Q$, hence on its closure by continuity; likewise $\sigma_i=0$. ($\supseteq$) Verify $x$ satisfies $\rho$'s weak constraints by layer induction: first-layer preactivations are globally affine; where $\sigma_i=\rho_i$ the weak sign comes from $x\in P$, where $\sigma_i\ne\rho_i$ we have $z_i(t,x)=0$, satisfying both weak signs. Inductively, up to layer $l-1$ the differing-label units have preactivation $0$ and output $0$ and same-label units output as in the $\sigma$ template, so the actual layer-$l$ preactivation equals the $\rho$-template affine function $L_i^\rho(t,x)$, and the same argument gives the $\rho_i$ weak sign. Hence $x\in P_\rho^{\le}(t)=Q$. Moreover the right-hand side is a face of $P$ (or empty): on $P$ the actual preactivation equals $L_i^\sigma(t,\cdot)$, which is $\ge0$, $\le0$ or identically $0$ according as $\sigma_i=+,-,0$, so each $\{L_i^\sigma=0\}\cap P$ is a face of $P$ or $P$ itself, and a finite intersection of faces is a face or empty. Its dimension is given by (ii) with tight set fixed by vertex residuals, so $\dim(P\cap Q)$ is fixed on $I$ and the edge set is unchanged. Event points are outside this open-interval argument and are reconstructed directly. $\square$
+
+\subsection*{Proposition A.3. Finite events: general depth}
+\textbf{Statement.} As A.2, with templates ranging over all hidden layers and $\mathcal T$ built from the rank-one matrices $M_\sigma(t)$ of A.1 ($d$-th-order normal determinants, $(d+1)$-th-order augmented determinants, coefficient entries; endpoints included; identically zero expressions retained as zero status, producing no isolated roots). $\mathcal T$ is a conservative superset: not every root need induce an actual change. Then $G_t$ is constant between consecutive points of $\mathcal T$, and $\max_{t\in[0,1]}\Delta(G_0,G_t) =\max_{t\in\mathcal T\cup\{\text{representatives}\}}\Delta(G_0,G_t)$, where $\Delta$ counts symmetric difference of labelled vertices and labelled edges; in particular $G_t=G_0$ for all $t$ iff the difference is $0$ at all event and representative points. If an output-layer weight is pruned, all hidden preactivations are fixed, $\mathcal T=\{0,1\}$ suffices and the difference is $0$.
+
+\textbf{Proof.} Identical to A.2 once A.1 supplies the rank-one form for arbitrary depth: (i) zero status/deduplication, (ii) basis feasibility, vertex coincidences, tight sets, rank and face dimensions, (iii) the adjacency intersection identity by layer induction — the induction in (iii) is already the general-depth argument, of which A.2's two-layer version is the special case. $\square$
+
+\textit{Scope:} vertex identity is by label, as in A.0.
+
+\subsection*{Proposition A.4. Whole-path error maximum at event points: first-layer case}
+\textbf{Statement.} Let $E(t)=\max_{x\in\Omega}\|f_t(x)-f_0(x)\|$ and let $\mathcal U$ be built by the rule of A.2 from the merged constraint columns of the two networks' templates (including $\Omega$ rows and endpoints). Then $E_{\mathrm{path}}=\max_{t\in[0,1]}E(t)=\max_{t\in\mathcal U}E(t)$: the whole-path maximum is attained at finitely many event points, with no monotonicity assumption on $E(t)$. For rational data and the $L_\infty$ norm the maximum is an exactly computable rational number. (For a general norm the attainment statement holds as proved; exact rational computation is claimed only for $L_\infty$ — see A.10.)
+
+\textbf{Proof.} Fix an open interval $(a,b)$ between consecutive points of $\mathcal U$ and $t_0\in(a,b)$. For fixed $t$ the output difference is affine on each closed common-refinement cell and the norm is convex, so $E(t_0)$ is attained at a cell vertex $x_0$. Take $d$ independent tight normals at $x_0$ forming a basis $I_0$; its determinant is affine, nonzero at $t_0$, with any root in $\mathcal U$, hence nonzero on all of $(a,b)$, so $v_{I_0}(t)$ is defined on $(a,b)$. Every other row's residual at $v_{I_0}(t)$ is an augmented determinant over the basis determinant, of constant sign on $(a,b)$; a residual vanishing at the interior point $t_0$ has affine numerator vanishing at $t_0$ with no root in $(a,b)$ unless identically zero, so it vanishes identically. Hence $v_{I_0}(t)$ is feasible, in $\Omega$, throughout $(a,b)$, and the output difference there is (augmenting the basis matrix by each output-difference row and taking the Schur complement / determinant quotient)
+
+$$\phi(t)=f_t(v_{I_0}(t))-f_0(v_{I_0}(t))
+=\frac{u+tv}{\alpha+\beta t},\qquad t\in(a,b),$$
+
+affine numerator and denominator by A.1. Endpoint limits: if $\beta=0$, $\phi$ is affine. If $\beta\ne0$, write $\phi(t)=p+q/(\alpha+\beta t)$; the scalar $1/(\alpha+\beta t)$ is monotone on $(a,b)$, and $\phi$ is bounded because $v_{I_0}(t)\in\Omega$ and $(t,x)\mapsto f_t(x)-f_0(x)$ is continuous on the compact $[0,1]\times\Omega$. Hence either $q=0$ ($\phi$ constant) or the scalar is bounded; in both cases one-sided limits $L_a=\lim_{t\to a^+}\phi(t)$, $L_b=\lim_{t\to b^-}\phi(t)$ exist and are finite. Taking $t_n\to a^+$, compactness gives a convergent subsequence $v_{I_0}(t_n)\to x^*\in\Omega$, and joint continuity gives $L_a=f_a(x^*)-f_0(x^*)$, so $\|L_a\|\le E(a)$; similarly $\|L_b\|\le E(b)$. Now $\phi(t)$ traverses the segment from $L_a$ to $L_b$ under a monotone scalar parametrisation, and the norm is convex, so $\|\phi(t)\|\le\max(\|L_a\|,\|L_b\|)\le\max(E(a),E(b))$. At $t=t_0$ this gives $E(t_0)\le\max(E(a),E(b))$; $t_0$ was arbitrary, so no interior point exceeds the two endpoint event values, and $E_{\mathrm{path}}=\max_{t\in\mathcal U}E(t)$. Event points themselves are evaluated directly by vertex enumeration at that $t$ (no division by a vanishing determinant). $\square$
+
+\subsection*{Proposition A.5. Whole-path error maximum at event points: general depth}
+\textbf{Statement.} As A.4 for arbitrary finite depth: with $\mathcal U$ built by the A.3 rule from the merged templates of $f_t$ and $f_0$ (shared upstream template before the edited layer; $f_0$'s additional rows constant, so the merged matrix is still rank-one by A.1; endpoints included, $\mathcal T$ may be unioned in), $E_{\mathrm{path}}=\max_{t\in[0,1]}E(t)=\max_{t\in\mathcal U}E(t)$, exactly computable as a rational number for rational data under $L_\infty$. Together A.3+A.5 give the single-step acceptance condition $\Delta=0$ and $E_{\mathrm{path}}\le\varepsilon$; multi-step pruning must re-certify each step and control accumulated deviation (A.6).
+
+\textbf{Proof.} As A.4, with A.1 in general depth supplying affinity of all basis and augmented determinants, including the output-difference rows augmented to the basis matrix (all components share the basis-determinant denominator). $\square$
+
+\subsection*{Proposition A.6. Original-reference merged complex}
+\textbf{Assumptions.} Multi-step pruning proceeds segment by segment, each segment varying one connection, segments concatenated (segment $i$ starts where segment $i-1$ ended); $f_0$ is the fixed original (quantised) reference; $f_{i,t}$, $t\in[0,1]$, is the $i$-th segment path; $e_i$ is the A.5 exact whole-segment error relative to the adjacent-model reference (segment start).
+
+\textbf{Statement.} $E_i^*=\max_{x\in\Omega,t\in[0,1]} \|f_{i,t}(x)-f_0(x)\|_\infty$ is exactly computable by event evaluation, and the exact maximum deviation of the whole accepted path from the original model satisfies $B_k^*=\max_{1\le i\le k}E_i^*\le\sum_{i=1}^k e_i$. If $B_k^*\le\varepsilon$ the whole-path functional condition holds. Cases strictly tighter than the segment sum exist (analytic example: two segments with $e_i=1$ each, sum $2$, but $B^*=1$; budget $1.5$ admits the second segment under the original-reference certificate but not under the sum). This does not guarantee greedy ordering prunes the most, nor anything directly about floating-point retrained models.
+
+\textbf{Proof.} The closures of the original full-dimensional cells cover $\Omega$: binary-template weak polyhedra are finitely many and cover $\Omega$ (each point belongs to the template given by its actual signs, zero coordinates assigned either way), and finitely many lower-dimensional polyhedra cannot cover a relative neighbourhood of any point of the full-dimensional convex $\Omega$, so every point is a limit point of full-dimensional template polyhedra. Original-cell constraints and output affine coefficients do not vary with $t$; merged with the moving template the system remains rank-one (A.1). Build the event set from all candidate basis determinants and augmented determinants of the merged system, with endpoints; on each open interval feasible bases are fixed and each vertex output-difference component is linear-fractional with denominator of constant sign; the A.4 endpoint-limit argument bounds interior values by endpoint event values. At each event $t$, reconstruct the common refinement of original and current networks exactly and maximise over its vertices. This gives $E_i^*$ exactly. For the inequality, for any $(t,x)$ in segment $i$, apply the triangle inequality along the completed segment endpoints between $f_{i,t}(x)$ and $f_0(x)$; each term is at most the corresponding $e_j$; maximise over $t,x,i$. Exactness comes from event evaluation, not from the inequality. $\square$
+
+\subsection*{Proposition A.7. Finite-point classification margin protection}
+\textbf{Assumptions.} Finitely many designated points, all lying in the protected domain, $X_{\mathrm{designated}}\subseteq\Omega$; at each, original predicted class $c$ (smallest-index argmax) and original margin $g_0=f_{0,c}(x)-\max_{\ell\ne c}f_{0,\ell}(x)$ are known. Requirement: for all $t$, every competing $\ell$ satisfies $d_\ell(t):=f_{t,c}(x)-f_{t,\ell}(x)\ge\rho g_0$, and $d_\ell(t)>0$ if $\ell<c$ (experiments: $\rho=1/2$). Binary single-logit case: $z>0$ is class 1, otherwise class 0 (tie $z_0=0$ is class 0); signed margin $g(t)=z(t)$ if $c_0=1$, $g(t)=-z(t)$ if $c_0=0$, $g_0=|z_0|$; condition $g(t)\ge\rho g_0$ for all $t$. Then $z_0>0$ forces $z(t)\ge\rho z_0>0$; $z_0<0$ forces $z(t)\le\rho z_0<0$; $z_0=0$ gives $-z(t)\ge0$, i.e. $z(t)\le0$ — retention of class 0 including the tie, a one-sided constraint, not a vacuous condition.
+
+\textbf{Statement.} The condition is decidable exactly, necessarily and sufficiently, at finitely many breakpoints: it suffices to check, for each competing class, the margin inequalities and tie strictness at all common breakpoints of the logits at that point. Fast sufficient condition: $(1-\rho)g_0\ge2E_i^*$ (binary: $\ge E_i^*$) implies the condition, using $x\in\Omega$; for designated points outside $\Omega$ this implication is not available from $E_i^*$ alone and a separate pointwise error bound would be required. Failing it does not imply failure — then use the exact breakpoint check. (A strict $>$ version is a conservative sufficient condition, also correct.) What is protected is the original model's prediction (including originally wrong labels) and finite-point margins; this does not imply unchanged classification on all of $\Omega$ or test accuracy.
+
+\textbf{Proof.} Fix a designated point $x$. Upstream of the edited parameter all activations at $x$ are constant in $t$; the edited unit's preactivation at $x$ is affine in $t$. Inductively over downstream layers, each preactivation at $x$ is continuous piecewise affine in $t$ with finitely many breakpoints: affine combinations preserve this, and ReLU of a continuous piecewise-affine function with finitely many breakpoints is again such, its breakpoints contained in the previous ones plus the isolated roots of the non-identically-zero affine pieces (finitely many; identically-zero pieces contribute no breakpoint, see the enumeration below). Hence all logits, and each $d_\ell$, are continuous piecewise affine with a finite common breakpoint set $\mathcal B$ (union over designated points). On each segment between consecutive breakpoints $d_\ell$ is affine, so the non-strict inequality $d_\ell\ge\rho g_0$ on the whole segment follows from its endpoints by linear interpolation, and the strict inequality $d_\ell>0$ likewise (affine and $>0$ at both endpoints implies $>0$ inside); necessity is immediate since breakpoints lie on the path. Note for $\ell<c$, $d_\ell(0)>0$ strictly, because $c$ is the \textit{smallest} argmax index; for $\ell>c$, $d_\ell\ge\rho g_0\ge0$ permits a tie, which the tie rule resolves to $c$. Fast condition: since $x\in\Omega$ by assumption, $|f_{t,\cdot}(x)-f_{0,\cdot}(x)|_\infty \le E_i^*$ moves each $d_\ell$ by at most $2E_i^*$ (binary signed margin by at most $E_i^*$), so $d_\ell(t)\ge g_0-2E_i^*\ge\rho g_0$ under the stated inequality; strictness for $\ell<c$ follows since if $g_0>0$ then $d_\ell(t)\ge\rho g_0>0$, and if $g_0=0$ the hypothesis forces $E_i^*=0$, so $d_\ell(t)=d_\ell(0)>0$. $\square$
+
+\textbf{Enumeration of $\mathcal B$.} The breakpoints can be listed explicitly by a layer-by-layer recursion at each designated point $x\in\Omega$. Maintain, for every unit computed so far, its preactivation as a continuous piecewise-affine function of $t$, represented by a finite sorted breakpoint set together with the affine form $p+qt$ on each intervening segment. Initially the input coordinates are constant in $t$ (empty breakpoint set), and the edited unit's preactivation is affine in $t$. For a unit in the next layer, its preactivation is an affine combination of upstream ReLU outputs plus a bias: take the union of the upstream breakpoint sets; on each resulting segment every upstream output is affine (either identically $0$ or equal to its preactivation), so the combination is a single affine function $p+qt$ on that segment. Applying ReLU to this unit adds, on each segment, at most one new breakpoint: the root $t=-p/q$ if $q\ne0$ and the root lies strictly inside the segment. If $p=q=0$ the affine piece is identically zero on the segment: it has infinitely many roots but contributes \textit{no} breakpoint, since the ReLU output is identically $0$ there and no sign change occurs; such identically-zero pieces are recorded as zero segments, not as events. Likewise a root at a segment endpoint is already in the set and is not added again. Proceeding layer by layer to the output logits and taking the union over designated points (and adding $0$ and $1$) gives a finite set $\mathcal B$ containing every breakpoint of every margin difference $d_\ell$; it may contain points where no sign actually changes, which is harmless for the check. Only isolated roots of non-identically-zero affine pieces are ever enumerated.
+
+\subsection*{Proposition A.8. Rank-one form for non-zeroing updates}
+\textbf{Statement.} Let one existing hidden weight be updated by $w(t)=w+t\Delta$, $\Delta=w'-w$, $t\in[0,1]$, all other parameters fixed. For each fixed binary template $\sigma$, the augmented affine coefficient matrix satisfies $A_\sigma(t)=A_\sigma(0)+tu_\sigma q_\sigma^\top$, rank of the update at most one. Same-sign nonzero endpoints $ww'>0$ protect the sparsity support (the segment does not cross zero); the rank-one derivation itself does not require same sign. Adding $\Omega$ rows, template sign constraints, or original fixed cells only adds constant rows / sign flips to $u_\sigma$ and preserves rank one. Different templates may have different $q_\sigma$; no single $q$ over the whole domain is needed. This is the natural extension of A.1, not a new rank-one theorem.
+
+\textbf{Proof.} As A.1: upstream of the edited layer is $t$-independent; the edited preactivation row gains $t\Delta q^\top$ ($\tilde x=(x,1)$, $q^\top\tilde x$ the upstream activation); downstream fixed weight matrices, fixed diagonal masks and fixed biases preserve the form (row $=u^\top+t\alpha q^\top$, $\alpha$ constant) by induction, output rows included. $\square$
+
+\subsection*{Proposition A.9. Triple-certificate chaining under fine-tuning}
+\textbf{Assumptions.} Single existing hidden weight, non-zeroing update $w(t)=w+t\Delta$ with same-sign nonzero endpoints (support protected); other parameters fixed. Acceptance: relative to the same original reference, for all $t$ simultaneously, $G(t)=G_0$, global functional error $\le\varepsilon$, designated-point margins retained as in A.7.
+
+\textbf{Statement.} The three conditions are exactly checkable with finitely many events and breakpoints. If the original pruning path has passed and every update step passes along its whole path, the chained path passes throughout, and the overall functional bound is the maximum of the exact segment peaks (including the original pruning peak), not their sum. Selecting any prefix consisting of whole certified segments by a validation set does not break the guarantee; a prefix ending mid-segment is covered only if that partial segment is itself certified, e.g. by the safety-prefix theorem of Section 4.6. Simultaneous multi-weight floating-point optimisation is not covered, and endpoint passing does not substitute for whole-path passing, as the following exact counterexample shows. Let $\Omega=[-1,1]^2$, $h=\mathrm{ReLU}(wx_1)$, $s=\mathrm{ReLU}(x_2+2)$, and output logit $z=4h-8\mathrm{ReLU}(h-2)+200s-407$, with the single weight $w$ increasing continuously from $3$ to $5$ ($w(t)=3+2t$) and all other parameters fixed. Since $x_2+2>0$ on $\Omega$, $s$ is always active; the lines $x_1=0$ and $x_1=2/w\in[2/5,2/3]$ divide $\Omega$ into three full-dimensional cells for every $t$, with labels $(-,+,-)$, $(+,+,-)$, $(+,+,+)$ for the units $(h,s,\mathrm{ReLU}(h-2))$, so the labelled dual graph is the same path on three vertices along the whole path. At the designated point $(1/2,0)\in\Omega$, $s=2$ and $h=w/2$, giving $z=-1$ at $t=0$ ($w=3$, $h=3/2$), $z=+1$ at $t=1/2$ ($w=4$, $h=2$), and $z=-1$ at $t=1$ ($w=5$, $h=5/2$): both endpoints retain the original class and the original margin $1$, while the class flips midway. The global output difference is exact: writing $\phi(h)=4h-8\mathrm{ReLU}(h-2)$, $\phi$ ranges over $[0,8]$ for $h\in[0,3]$ at $w=3$ and $200s$ ranges over $[200,600]$, so the original logit range is $[-207,201]$, of width $408$; since $\phi$ is $4$-Lipschitz and $|\mathrm{ReLU}(wx_1)-\mathrm{ReLU}(3x_1)|\le(w-3)|x_1|\le2$ for all $w\in[3,5]$, the whole-path output difference is at most $8$ and $|z_{w=5}-z_{w=3}|$ attains that bound at $x_1=1$ (where $\phi$ goes from $4$ to $-4$), i.e. $8/408\approx1.96\%$ of the original range, below a $10\%$ budget. Endpoint checks and the functional budget would accept this update; only the whole-path margin check rejects it. An exact-arithmetic verification script is included in the reproducibility package.
+
+\textbf{Proof.} By A.8 the update is rank-one under each fixed template, so the proofs of A.3 (determinant events, graph constancy between events, event reconstruction including degenerate events), A.6 (original-reference merged complex, vertex linear-fractional peaks, event evaluation) and A.7 (finite-point piecewise-affine margins, breakpoint checks with tie rule) apply verbatim with $w(t)=w+t\Delta$ in place of zeroing; none of those proofs uses that the endpoint weight is zero, only the rank-one form and affinity in $t$. Chaining: every point of the chained path lies in some segment, on which all three conditions hold relative to the same $f_0$; the functional peak over the union is the maximum of segment peaks. A validation-selected prefix, in the sense of the statement, is a union of initial whole segments, hence inherits the guarantee; a mid-segment endpoint requires separate certification of the partial segment (Section 4.6). $\square$
+
+\textbf{Remark (validation-selected prefixes).} In the statement above, a validation-selected prefix means a union of initial whole certified segments. Ending a prefix mid-segment is not covered by this proposition alone; such an endpoint is admissible only when the partial segment has itself been certified, for instance by the maximum-safe-prefix theorem of Section 4.6. Vertex identity is by label, as in A.0.
+
+\subsection*{A.10 Scope remarks and open points}
+The following points delimit what the propositions above do and do not establish.
+
+-- \textbf{Vertex identity.} Vertices are identified by labels throughout (A.0). Tracking geometric cells continuously along the path is a different notion; Propositions A.3 and A.9 are not stated for it and would require restatement.
+
+-- \textbf{Step-length conversion.} The propositions are stated in the normalised parameter $t$. For a nonzero weight moving toward zero ($w\Delta<0$), a sign cap expressed in unnormalised step-length units, $s<|w|$ for $w(s)=w+s\delta$, converts to $t<|w|/|\Delta|$ on the path $w(t)=w+t\Delta$ (Sections 3.4 and 4.6.1); correspondence with the step convention of any particular implementation has not been independently verified.
+
+-- \textbf{Candidate-set rows.} The safety-prefix theorem assumes $\mathcal T$ and $\mathcal U$ include the $\Omega$ facet rows and, for the original-reference error, the original-cell rows. Including extra rows only enlarges the candidate sets; an implementation omitting them must prove an equivalent candidate set.
+
+-- \textbf{Breakpoint enumeration.} An explicit layer-by-layer procedure listing $\mathcal B$ is given in Proposition A.7; only isolated roots of non-identically-zero affine pieces are enumerated, and identically-zero pieces contribute no breakpoint.
+
+-- \textbf{Scope of Propositions A.2 and A.4.} These are first-layer (two-hidden-layer) statements, retained as special cases of Propositions A.3 and A.5; they should not be cited alone for deeper architectures.
+
+-- \textbf{Exactness scope.} Exact rational values are claimed for rational data under $L_\infty$ (and rational $s^*$ in Section 4.6). For arbitrary real data an exact representation must be specified separately (Section 3.4); for other norms attainment holds but the value need not be rational.
+
+-- \textbf{Validation-selected prefixes.} In Proposition A.9 this means a union of initial whole certified segments; a mid-segment endpoint requires separate certification of the partial segment, e.g. by Section 4.6.
+
+-- \textbf{Safety-prefix derivation.} The theorem of Section 4.6 is a derivation from the components of Propositions A.3 and A.5–A.7 and should be reviewed as such; the endpoint behaviours illustrating its case distinction are stated without explicit constructions and are not used in the proof.
+
+-- \textbf{Review status.} The propositions await independent academic review; internal checking is not independent review. Novelty remains candidate-gap only, with no significance claim.
+
+\clearpage\begin{center}{\LARGE\bfseries 中文版 Chinese Version}\end{center}
+\section*{摘要}
+剪除一條連線是否必然減少 ReLU 網路的激活區域？答案是否定的：在固定輸入域 $[-1,1]^2$ 與固定兩神經元架構下，單一權重連續歸零可使滿維胞腔由 3 個增至 4 個，共享面鄰接圖由路徑 $P_3$ 轉為循環 $C_4$，臨界點在路徑參數 $t=0.75$。因此「愈稀疏、區域愈少」不能作為逐條剪枝的安全依據；需要的是對特定參數路徑的精確判定。本文提出聯合證書框架：在固定緊緻凸多面體輸入域與固定架構下，對單一參數的歸零（或更新）路徑，以有限事件集同時檢核三項條件——帶激活標記的對偶圖全程不變、相對原始模型的輸出誤差全程不超過預算、有限指定點的分類間隔全程至少保留一半。框架容許退化（重合超平面、恆零單元、邊界事件），不假設一般位置；其中頂點符號機制、對偶圖與秩一結構皆為已知構件，本文的貢獻在三者的聯合與路徑全程化。實驗上，20 組小模型等量剪枝中證書法宏平均準確率 82.85\%、等量幅值法 74.56\%（配對差平均 +8.29 個百分點、中位數 0.00，描述性結果，不作顯著性推論）；9–12 維模型上延遲軌跡策略於兩輪重複驗證中對共同成功之 3 個模型壁鐘皆較快（B 為凍結的精簡幾何基準 C，R 為 B 加精確 gcd／有理正規化／比較基本運算，T 為 R 加索引化延遲軌跡重建；見第 5 節；降幅 B$\to$T 7.97\%／5.67\%、R$\to$T 8.06\%／7.14\%，6/6 配對；12 維案兩輪多逾時），仍為候選策略，不宣稱統計顯著。保護範圍限於固定域、原始參照與有限指定點，不保證未見輸入的分類不變，亦不主張大規模優勢；命題待獨立複核，新穎性為查證範圍內未查得直接先行工作，非首創聲明。
+
+關鍵詞：ReLU 網路；剪枝；多面體胞腔；對偶圖；精確證書；分類間隔
+
+\section*{1 引言}
+剪枝的直覺是「連線愈少，函數愈簡單」。對分段仿射的 ReLU 網路而言，一個自然的複雜度代理是固定輸入域上的激活區域（線性區域）數目，及其共享面鄰接結構。然而，逐條剪除特定連線時，這個直覺並不成立。
+
+考慮輸入域 $\Omega=[-1,1]^2$、單隱藏層兩個 ReLU 神經元，預激活為 $z_1(x,y)=x+y-0.2$ 與 $z_2(x,y)=x+0.5y-0.9$，輸出為兩者 ReLU 值之和。剪除 $y\to z_2$ 的權重（$0.5\to 0$），其餘參數固定，則 $z_2'(x,y)=x-0.9$。剪枝前，兩條零線 $z_1=0$、$z_2=0$ 交於 $(1.6,-1.4)$，在域外；可行符號模式為 $(-,-)$、$(+,-)$、$(+,+)$，共 3 個滿維胞腔，鄰接為三頂點路徑 $P_3$。剪枝後，交點移至 $(0.9,-0.7)$，在域內；四種二元符號模式均可行，胞腔增為 4 個，鄰接邊由 2 條增為 4 條，圖轉為四頂點循環 $C_4$。非零輸入連線由四條變三條，區域與鄰接卻同時增加。沿連續歸零路徑 $z_2(t)=x+0.5(1-t)y-0.9$（$t\in[0,1]$），交點軌跡為 $y(t)=-1.4/(1+t)$、$x(t)=0.2+1.4/(1+t)$；$t=0.75$ 時交點到達域邊界 $(1,-0.8)$，$t\le 0.75$ 時維持 3 個滿維胞腔，$t>0.75$ 後新胞腔 $(-,+)$ 生成並轉成 $C_4$。這是一個解析反例（非新穎性證明）：即使域內剪枝前後均無超平面重合，區域數仍可增加；稀疏度與區域數的上界理論與此並不矛盾，因為上界不決定特定遮罩的精確胞腔數與鄰接。
+
+\begin{figure}[H]\centering\includegraphics[width=0.85\textwidth]{fig1.png}\end{figure}
+
+這個反例把問題從「剪多少」改寫為「剪哪一條、沿什麼路徑、保護什麼」。實務上，剪枝與微調的接受判定常只檢查終點：終點準確率、終點誤差、終點間隔。但路徑中途可以先失守再恢復——例如輸出差沿路徑先越過預算、指定點類別先翻轉，終點卻全部合格。只看終點的判定會接受這樣的更新；若保護的對象包含中間模型（例如逐步部署、逐步量化或需要全程可稽核的更新），終點檢查並不足夠。這不是假想情形：附錄 A.9 給出精確構造，$\Omega=[-1,1]^2$ 上單一權重 $w$ 由 3 連續增至 5，帶標記對偶圖全程相同、全域輸出差峰值僅為原 logit 範圍的 1.96\%（小於 10\% 預算），但指定點 $(1/2,0)$ 的 logit 在 $t=0,1/2,1$ 依序為 $-1,+1,-1$——兩端都保留原類別與原間隔，中途類別翻轉。終點檢查與功能預算都會接受，唯有全程間隔檢查能拒絕。反過來，要求全程保護時，逐點取樣檢查也不能構成保證：事件可以發生在任意兩個取樣點之間，取樣密度再高也只是把未檢核區間縮小，而非消除。
+
+本文的研究問題是：在固定緊緻凸多面體輸入域與固定 ReLU 架構下，對單一參數施加連續歸零（或單座標更新）干預，何時帶激活標記的對偶圖保持不變、何時發生胞腔或共享面的生成、消失與重接？如何同時量化並保護全程功能誤差與有限指定點的分類間隔？回答的形式是一個可計算的聯合證書：給定原始模型、路徑與預算，精確判定三項條件是否對路徑每一點成立，並在不成立時給出首個失效邊界（含端點開閉）。
+
+本文的貢獻有三點，定位須先講清：頂點符號證書機制、符號編碼與對偶圖、秩一參數結構都是已知構件（見第 2 節），本文不宣稱提出這些構件；查證範圍內未查得直接先行工作的是它們的聯合形式，未查得不等於首創。
+
+第一，\textbf{聯合證書框架}。把拓撲（帶標記對偶圖）、功能（相對原始參照的全域輸出誤差）、分類（有限指定點的半間隔）三項保護放進同一個路徑全程判定，而非三個互不相干的終點檢查。三者共用同一組幾何事件分割，預算與間隔門檻交點另行求解（事件分類見第 3.4 節），失效邊界取三者首個失效位置的最小值，端點開閉由達界條件共同決定；後續重新安全的區間不視為連續安全路徑。
+
+第二，\textbf{有限事件檢核}。固定激活模板時，單參數路徑使約束矩陣成為秩一更新，相關行列式子式至多為參數的一次式；收集其孤立根得有限候選事件集，事件之間符號與面關聯不變、標記圖恆定，事件點逐點精確重建。此檢核容許退化：重合、平行、恆零單元與邊界事件都以帶 0 標記的正規標記處理，不假設一般位置或橫截性——這正是強制零權重時最常出現、而一般性論證最容易排除的情形。
+
+第三，\textbf{原始參照的全程誤差與間隔}。功能誤差恆相對原始模型量測，不隨逐條剪枝漂移參照；全程最大值在事件點取得（事件間頂點誤差為分式函數，峰值在端點或單側極限），故有限次精確求值即得全程精確值，而非取樣上界。有限指定點的間隔沿路徑為分段仿射，逐段解線性不等式得精確失效位置；二類情形含原間隔為零時的單側約束，不把平手點當作無條件通過。
+
+後文組織如下。第 2 節整理相關工作與定位，逐組給出區隔。第 3 節給出定義與問題設定：固定域、標記胞腔、帶 0 標記分層標記圖、單參數歸零路徑與三重證書規格。第 4 節陳述主要命題與證明要點（有限事件、事件間恆定、全程誤差在事件點取最大值、間隔的精確邊界，以及第 4.6 節最大安全前綴的精確求解），完整證明見附錄 A。第 5 節給出演算法與成本控制（安全前綴直接求解、派送與快取、延遲軌跡），並保留負面結果與逾時。第 6 節報告實驗：等量剪枝比較、證書導向微調、高維與延遲軌跡的兩輪重複驗證結果，數字口徑逐項註明。第 7 節討論限制與未決問題。附錄 A 給出命題 A.1–A.9 的證明，並彙整適用範圍說明與未決問題。
+
+\section*{2 相關工作與定位}
+本節逐組說明既有成果與本文的區隔。原則是：構件層級的先行工作直接承認，貢獻只主張聯合與路徑全程化；每組末句為區隔陳述。
+
+\textbf{排列、切片與符號編碼。} 定向擬陣以符號向量（covector）與面格描述超平面排列的組合結構，符號決定胞腔的通用理論早已存在（Richter-Gebert 與 Ziegler）。Brandenburg、De Loera 與 Meroni（2025）以 slicing chambers 刻畫多面體切片的組合型態：同 chamber 等價於交同一組邊，從而組合等價。Masden（2025，SIAGA）以三元符號向量辨識 ReLU 複形胞腔，並在 generic 與 supertransversal 條件下將典範複形對應到超立方體子複形；其頂點符號決定面偏序的結果與本文的頂點符號機制高度接近。Berzins（2023）以符號編碼與邊細分精確擷取多面體複形，其形狀剪枝剪除的是擷取過程的幾何邊，不等於剪除網路參數。Sattelberg 等人（2023）將固定激活模式化為局部仿射映射並依參數距離聚類，顯示局部映射相似的區域未必相鄰或連通——鄰接資訊不能由局部映射的相似度取代。區隔：本文的頂點符號機制是上述理論面向 ReLU 參數剪枝的應用推導，不主張幾何學首創；差異在退化容許（不要求 transversality）與單參數路徑上的事件判定，而非靜態複形的描述。
+
+\textbf{對偶圖與拓撲特徵。} 以胞腔為頂點、共享面或符號距離為邊的對偶圖已有先行工作：Masden 的符號序列與對偶立方體複形、Jamil 等人（2022）與 Liu 等人（2023）的 facet 鄰接對偶圖、Bosca 等人（TAG-DS 2025，PMLR 321）以對偶圖 Fiedler 分割與複形同調研究訓練與決策邊界。區隔：本文不宣稱提出對偶圖；本文的邊定義為共享 $d-1$ 維面（一般位置、無重合超平面時，Hamming 距離一為鄰接的必要條件，深層網路中亦非充分；允許退化時此必要性不成立——重合超平面可使兩標記相差兩位仍共享面相鄰——正式判準為共享面維度 $d-1$，見第 3 節定義），且研究對象是歸零路徑上圖的轉變證書，而非單一模型的圖特徵。
+
+\textbf{組合穩定性。} Grigsby 與 Lindsey（2022）研究折彎超平面排列的橫截性與 ReLU 網路的拓撲表達力；Grigsby 等人（2023，Hidden Symmetries）正式定義組合穩定性——鄰域內保持三元標記的組合等價——並在 generic/supertransversal 下給出小擾動持續性。區隔：既有結果是鄰域存在性陳述且依賴一般性假設，全參數空間的零測度例外集可能包含特定遮罩的整個子空間；本文是固定有界域、退化容許、單參數歸零路徑上的有限事件充要檢核，回答「這條路徑走到哪裡為止圖不變」，而非「是否存在鄰域使圖不變」。
+
+\textbf{秩一參數結構。} 行列式對秩一擾動為仿射、至多一根，是矩陣行列式引理（Sherman–Morrison，1949–1950）的直接推論；Willner（1967）已研究係數矩陣秩一參數化的參數線性規劃；Alexandr 與 Montúfar（2025）陳述固定激活模式下輸出對參數的分段多線性。區隔：秩一與行列式仿射在本文中降為已知引理整理；本文使用它的是事件有限性與三重條件共用幾何事件分割、門檻交點另行求解的聯合形式，該聯合形式在查證範圍內未查得直接先行工作。
+
+\textbf{形式化剪枝與精確壓縮。} Serra 等人（2021，NeurIPS）判定穩定神經元並作等價壓縮，已達 CIFAR-10 規模；Lahav 與 Katz（2021）以形式驗證移除等價或容差內冗餘神經元；ReluDiff（Paulsen 等人，2020）對兩網路輸出差作過近似差分驗證。Cai 等人（2023）給出稀疏度與線性區域數期望最大值的上界；Plate 等人（2026，預印本 arXiv:2609.31380v1）以模式合併作區域縮減。區隔：上述為終點等價、容差或期望上界保證，不處理逐條歸零路徑的全程與鄰接圖共同保持；本文定位偏理論與精確判定，不主張規模優勢，函數等價亦不蘊含激活胞腔圖相同。
+
+\textbf{可證修復與微調。} Sotoudeh 與 Thakur（2021，PLDI）的 provable repair 以「有限點或輸入多面體 $\to$ 輸出線性約束」的規格語言，保證最小單層修復。區隔：標記圖保持不在該規格語言的表達範圍（無內部激活標記與胞腔鄰接謂詞），本文的證書導向微調保護的是相對原始參照的標記圖、功能誤差與有限點間隔三者全程；此區隔僅主張表達範圍，不主張該框架原理上不可擴充，本文亦不宣稱首次提出可證明的微調或修復。
+
+綜上，本文的可守核心是聯合證書框架與退化端點處理；所有構件層級的新穎性主張均已撤回或降格，後文措辭維持此界線。
+
+\section*{3 定義與問題設定}
+\subsection*{3.1 固定域與網路}
+固定緊緻滿維凸多面體輸入域 $\Omega\subset\mathbb{R}^d$（實驗中多為盒域 $[-1,1]^d$）與有限深度前饋 ReLU 網路架構。原始模型記為 $f_0$，其參數在整個研究中作為參照不漂移。將全部隱藏單元依層與層內順序編號，共 $M$ 個；$z_i(t,x)$ 為第 $i$ 個單元在路徑參數 $t$、輸入 $x$ 下的預激活，對 $x$ 連續分段仿射、對 $(t,x)$ 連續。輸出層不入標記圖，故輸出參數變動不改變下述圖 $G_t$。
+
+\subsection*{3.2 標記胞腔與帶 0 標記分層標記圖}
+對三元標記 $\sigma\in\{-1,0,+1\}^M$，定義符號集合
+
+$$S_\sigma(t)=\{x\in\Omega:\operatorname{sign} z_i(t,x)=\sigma_i\ \forall i\}.$$
+
+$S_\sigma(t)$ 為凸集：逐層歸納即可——第一層預激活為全域仿射，符號約束是半空間或超平面與 $\Omega$ 的交；給定前 $l-1$ 層標記後，第 $l$ 層每個預激活在該集合上等於固定仿射式 $L_i^\sigma(t,\cdot)$（上游輸出以 $\sigma$ 遮罩表示，$\sigma_i=0$ 的單元輸出為 0），再交上 $\{L_i^\sigma>0\}$、$\{L_i^\sigma=0\}$ 或 $\{L_i^\sigma<0\}$ 仍凸。因此每個標記至多對應一個胞腔，不會出現同標記的兩個不連通滿維胞腔。
+
+若 $S_\sigma(t)$ 內部非空，稱其閉包 $P_\sigma(t)=\overline{S_\sigma(t)}$ 為\textbf{滿維標記胞腔}，$\sigma$ 為其標記。此時每個座標必屬二者之一：$\sigma_i=\pm1$ 且 $z_i$ 在胞腔內部恆同號；或 $\sigma_i=0$ 且 $L_i^\sigma(t,\cdot)$ 為恆零仿射式——若 $\sigma_i=0$ 而 $L_i^\sigma$ 非恆零，其零集合至多 $d-1$ 維，與內部非空矛盾。這就是 \textbf{0 標記的賦予規則}：0 不是「符號未定」，而是該單元在該胞腔上局部恆零；恆零單元不產生切分、不複製 $\pm$ 胞腔。
+
+枚舉時使用二元模板 $\tau\in\{-1,+1\}^M$ 的弱約束多面體 $P_\tau^{\le}(t)=\{x\in\Omega:\tau_i L_i^\tau(t,x)\ge 0\ \forall i\}$。滿維的 $P_\tau^{\le}(t)$ 可能重複：某座標的 $L_i^\tau$ 恆零時，$\tau_i$ 取 $+1$ 或 $-1$ 給出同一多面體，下游仿射式亦相同。\textbf{去重規則}是把所有恆零座標改記為 0，得到唯一正規標記 $\sigma$，此時 $P_\tau^{\le}(t)=P_\sigma(t)$；反之正規標記的每個 0 座標任意改為 $\pm1$ 都給出同一弱約束多面體。故枚舉二元模板再去重，恰好枚舉全部滿維標記胞腔，不重不漏。
+
+\textbf{帶 0 標記分層標記圖} $G_t$ 的頂點為全部滿維標記胞腔 $(P_\sigma(t),\sigma)$；兩個不同頂點相鄰，若且唯若 $\dim(P_\sigma(t)\cap P_\rho(t))=d-1$，即共享餘維一面。圖的比較以標記識別頂點、以標記序對識別邊；胞腔幾何形狀隨 $t$ 移動不影響頂點身分。注意鄰接判準是共享面維度，不是標記 Hamming 距離：重合超平面可使兩標記相差兩位卻共享面而相鄰，Hamming 距離一在深層亦不保證共享面。$G_t$ 是激活標記圖，不是最大輸出仿射區域圖，也不是神經元連線圖；圖上的循環（如引言的 $C_4$）不表示輸入域出現洞。
+
+\subsection*{3.3 單參數歸零路徑}
+干預形式為單座標路徑：固定其餘全部參數，只讓一個參數沿直線移動。剪枝情形是權重 $w$ 的連續歸零 $w(t)=(1-t)w$，$t\in[0,1]$；微調情形是單座標更新 $\theta(t)=\theta+tv$。固定激活模板時，各局部預激活的仿射係數對 $t$ 為一次式，約束矩陣為秩一更新 $H(t)=H_0+tuv^\top$；任階行列式子式為一次式 $D(t)=D_0+t(D_1-D_0)$（已知引理，見第 2 節），非恆零者至多一個孤立根。收集全部相關子式與係數元素的孤立根並加入端點，得有限\textbf{候選事件集}；事件之間，基底可行性、殘差符號、恆零狀態與面維度均不變（第 4 節），故 $G_t$ 恆定；事件點本身逐點精確重建。候選集是保守超集：不保證每個事件根實際引發變動。
+
+\subsection*{3.4 三重證書規格}
+給定原始模型 $f_0$、路徑 $f_t$、功能預算 $\varepsilon$ 與有限指定點集合 $X_{\mathrm{designated}}\subseteq\Omega$（如保護域內的訓練點），\textbf{三重證書}要求下列三項對路徑每一點同時成立：
+
+1. \textbf{拓撲}：$G_t=G_0$，帶標記對偶圖全程不變（頂點標記集合與鄰接邊集合皆同）。
+
+2. \textbf{功能}：$E(t)=\max_{x\in\Omega}\|f_t(x)-f_0(x)\|_\infty\le\varepsilon$，相對原始參照的全域 logit 誤差全程不超過預算。$E(t)$ 對固定 $t$ 在共同細分的每個胞腔上為仿射函數範數的最大值，於頂點取得；全程最大值 $E_{\mathrm{path}}=\max_{t\in[0,1]}E(t)$ 在事件點取得（第 4 節），故可精確求值。
+
+3. \textbf{間隔}：每個指定點維持原預測類別，且分類間隔至少為原間隔之半（平手規則嚴格：較小序號競爭類別另須嚴格為正）。二類單 logit 情形以帶號間隔 $g(t)$ 統一表述，條件為 $g(t)\ge \rho g_0$（$\rho=1/2$）；原 logit 為零時條件化為單側約束 $z(t)\le 0$，不是無條件通過。
+
+安全集合 $C_{\mathrm{safe}}=\{s\in[0,1]:\text{三項條件對每個 }t\in[0,s]\text{ 成立}\}$ 是含 0 的初始區間（全路徑條件的單調性，而非端點檢查的單調性）；問題在於求其上確界 $s^*$ 並判定端點開閉——$s^*$ 本身可能不安全，例如切割線重合退化時拓撲區間為 $[0,1/2)$、切割面僅碰到域邊界時為 $[0,1/2]$。精確門檻來自事件枚舉，加上在每個幾何區間內精確求解門檻交點方程式 $E(t)=\varepsilon$ 與 $g(t)=\rho g_0$——其解可落在區間內部而非幾何事件點；二分法僅為數值逼近，不產生精確界線。起點合格（$s=0$ 已滿足誤差預算與半間隔）是規格的前提假設；當非零權重朝零移動（$w\Delta<0$）時，保持同號非零的符號約束為開端點：未正規化步長單位 $w(s)=w+s\delta$（$\delta=\pm1$）下為 $s<|w|$，正規化路徑 $w(t)=w+t\Delta$ 上為 $t<|w|/|\Delta|$（第 4.6.1 節）。若 $w\Delta\ge0$，無須符號穿越上限；歸零本身另以剪枝證書檢查。
+
+\textbf{事件分類。} 路徑上的位置須區分四類：$\mathcal T$，拓撲候選事件（第 4.1 節）；$\mathcal U$，功能誤差所用的共同細分幾何候選事件（第 4.2 節）；$\mathcal B$，指定點的 ReLU 路徑斷點（第 4.4 節）；以及 $\mathcal R$，門檻交點，即功能誤差等於預算 $E(t)=\varepsilon$、或指定點間隔等於保留門檻 $g(t)=\rho g_0$ 的位置。全程安全判定在有限幾何集合 $\mathcal T\cup\mathcal U\cup\mathcal B$ 上進行，並於每個開區間取一代表點；最大安全前綴 $s^*$ 則另須求解 $\mathcal R$ 的交點——交點可嚴格落在相鄰幾何事件之間的區間內部，因為 $E(t)$ 與 $g(t)$ 都不必然在幾何事件點達到門檻值。在每個幾何區間內，相關量對 $t$ 為仿射或線性分式，故交點方程式可逐區間精確求解；失效邊界取三項條件首個失效位置的最小值，不論該位置是幾何事件或門檻交點。
+
+保護範圍須明說：三重證書保護的是標記鄰接圖、相對原始模型的全域 logit 誤差與有限指定點半間隔；不等同完整複型同胚、全域分類不變或大網路可擴展性。半間隔是有限點性質，功能誤差的全域性僅涵蓋固定域 $\Omega$。
+
+最後固定後文記號。$G_0$ 為原始模型的帶標記對偶圖，$G_t$ 為路徑參數 $t$ 處的圖；圖差分以標記頂點與標記邊的對稱差計數，差分為 0 即拓撲條件成立。$E(t)$ 與 $E_{\mathrm{path}}$ 如上；實驗中誤差常以原量化 logit 範圍的百分比報告，須與絕對 logit 誤差區分。指定點的原間隔記為 $g_0$，保留比例 $\rho=1/2$ 為本文預設而非理論必需，命題對一般 $\rho\in(0,1]$ 成立。事件集記為 $T$（拓撲）與 $U$（含原始胞腔約束列的共同細分候選集，功能誤差用）；兩者皆為有限集，其大小是第 5 節成本討論的主要對象。當網路參數、定義輸入多面體 $\Omega$ 的係數、指定點座標、誤差預算 $\varepsilon$ 與間隔保留比例 $\rho$ 皆為有理數時，所有判定以精確有理數運算完成，不以浮點容差接受候選；任意實數資料時有限事件論證仍成立，但精確計算須另行明定這些實數的可操作精確表示及其運算方式。
+
+\section*{4 主要結果}
+以下定理在固定緊緻滿維凸多面體輸入域 $\Omega\subset\mathbb R^d$、固定有限深度前饋 ReLU 架構、單一參數沿 $t\in[0,1]$ 連續變動而其餘參數固定之下陳述。帶標記圖 $G_t$ 的頂點為滿維激活胞腔，標記 $\sigma\in\{-1,0,+1\}^M$ 中 $0$ 表示該單元在該胞腔上局部恆零；兩頂點相鄰若且唯若閉包交集為 $d-1$ 維。頂點以標記識別，邊以標記序對識別。完整證明、退化情形與補強論證見附錄 A；本文只給精簡陳述與證明要點。須先聲明定位：頂點符號判定、對偶圖與符號編碼、秩一行列式仿射性均為已知構件或其應用推導（參見 [12][16]），本文主張的是三者的聯合證書框架，而非個別構件的首創；查證範圍內未查得直接先行工作，僅稱「未查得」，不稱首創。
+
+\subsection*{4.1 有限事件標記圖恆定（命題 A.2／A.3）}
+\textbf{假設。} 固定完整二元激活模板後，各局部預活化的增廣仿射係數列組成矩陣 $M_\sigma(t)=M_\sigma(0)+tu_\sigma q_\sigma^\top$，即秩至多一的更新（命題 A.1；第一層剪枝為其特例，即命題 A.2，一般深度為命題 A.3）。候選事件集 $\mathcal T$ 為全部模板下 $d$ 階法向量行列式、$d+1$ 階增廣行列式與各仿射列係數元素的一次式孤立根，聯集端點 $0,1$；恆零式不產生孤立根，但保留其零狀態。
+
+\textbf{結論。} 在 $\mathcal T$ 相鄰兩點之間的任一開區間內，滿維帶標記圖 $G_t$ 不變。因此檢查全部事件點與每個開區間任一代表點，即可充要判定全程 $G_t$ 是否與起點相同；圖差分最大值亦在 $\mathcal T\cup\{\text{代表點}\}$ 取得。事件點本身須逐點精確重建，不可由相鄰開區間推定。
+
+\textbf{證明要點。} 秩一更新使任階子式至多為 $t$ 的一次式，故開區間內基底行列式與增廣行列式不變號，Cramer 法則給出的頂點可行性、殘差正負零與頂點重合關係全程固定。面維度等於 $d$ 減緊約束法向量秩，秩由可延伸為基底的 $d$ 階子式決定；恆零列狀態在開區間恆定，使 $0$ 標記去重對應不變。兩胞腔交集恰為在其中一胞腔內令異標記預活化為零所得的面，其維度固定，故鄰接邊集合不變。
+
+\subsection*{4.2 全程誤差的事件點最大值（命題 A.4／A.5）}
+\textbf{假設。} 同上單參數路徑；$f_0$ 為起點網路，$E(t)=\max_{x\in\Omega}\|f_t(x)-f_0(x)\|$。共同細分候選集 $\mathcal U$ 以兩網路模板的合併約束列依同一規則建立，含端點。
+
+\textbf{結論。} $E_{\text{path}}=\max_{t\in[0,1]}E(t)=\max_{t\in\mathcal U}E(t)$。即全程最大功能誤差在有限事件點取得，不假設 $E(t)$ 單調，終點誤差不代替全程誤差。當網路參數與定義 $\Omega$ 的係數皆為有理數、且採 $L_\infty$ 範數時，此最大值為可精確計算的有理數。
+
+\textbf{證明要點。} 固定 $t$ 時輸出差在每個共同細分閉胞腔上仿射、範數凸，最大值在頂點取得；開區間內可行基底固定，頂點輸出差由增廣行列式除以基底行列式給出，為 $(u+tv)/(\alpha+\beta t)$ 的線性分式。該向量沿兩端單側極限連成的線段單調移動，極限值由聯合連續性與 $\Omega$ 緊緻性界於端點 $E$ 值，故區間內不超過兩端事件值。
+
+\subsection*{4.3 原始參照合併複型（命題 A.6）}
+\textbf{假設。} 多步剪枝逐段進行，每段只變動單一連線；$f_0$ 固定為原始（量化）參照網路，第 $i$ 段路徑為 $f_{i,t}$，$e_i$ 為相鄰模型參照的命題 A.5 精確全段誤差。
+
+\textbf{結論。} $E_i^*=\max_{x\in\Omega,\,t\in[0,1]}\|f_{i,t}(x)-f_0(x)\|_\infty$ 可精確求出，且整條已接受路徑對原模型的精確最大偏差 $B_k^*=\max_{1\le i\le k}E_i^*\le\sum_i e_i$。$B_k^*$ 不超過預算時，全路徑功能條件成立；它嚴格緊於逐段加總的情形存在（解析例：兩段各 $e_i=1$、加總 $2$，而 $B^*=1$）。
+
+\textbf{證明要點。} 原始滿維胞腔閉包覆蓋 $\Omega$ 且其約束不隨 $t$ 變動，與移動模板合併後仍為秩一形式，事件與頂點分式論證同命題 A.5。不等式由沿已完成段端點的三角不等式取最大值得到；精確性來自事件求值而非不等式本身。此構件不保證貪婪排序剪得最多，也不直接保證浮點重訓模型。
+
+\subsection*{4.4 有限點分類間隔保護（命題 A.7）}
+\textbf{假設。} 固定有限指定點集合 $X_{\mathrm{designated}}\subseteq\Omega$（如保護域內的訓練點）；每點原預測類 $c$ 與原間隔 $g_0$ 已知，多類平手取最小索引，二類單 logit 以 $z>0$ 為類 1、否則類 0，帶號間隔依原類定義（$z_0=0$ 時條件化為 $z(t)\le0$ 的單側約束，非空條件）。要求全程保留原類且間隔至少 $\rho g_0$，實驗取 $\rho=1/2$。
+
+\textbf{結論。} 此條件可由有限斷點精確充要檢查：逐競爭類檢查全部公共斷點的間隔不等式與平手嚴格性即足。快速充分條件為 $(1-\rho)g_0\ge 2E_i^*$（二類為 $\ge E_i^*$）；此條件成立是因為指定點位於 $\Omega$ 內、$E_i^*$ 在該處界定 logit 偏差——域外點不受 $\Omega$ 上全域誤差界定，快速條件不適用，除非另行計算該點的誤差上界。未通過快速條件不代表失敗，改用精確斷點檢查。
+
+\textbf{證明要點。} 編輯層以前輸出固定，其後 logits 對 $t$ 為連續分段仿射，斷點有限；間隔差在斷點間仿射，端點成立蘊含全段成立，必要性由斷點在路徑上得出。保護的是原模型預測（含原錯誤標籤）與有限點間隔，不蘊含整個 $\Omega$ 分類不變，也不保證測試準確率。
+
+\subsection*{4.5 三重證書微調串接（命題 A.9）}
+\textbf{假設。} 單一現存隱藏權重作非歸零更新 $w(t)=w+t\Delta$，同號非零端點以保護稀疏支撐；其餘參數固定。接受條件為同一原始參照下三項同時全程成立：$G(t)=G_0$、全域功能誤差不超過預算、指定點半間隔保留。
+
+\textbf{結論。} 上述三項可由有限事件與有限斷點精確檢查；若原剪枝路徑已通過且每步更新全程通過，串接後全程通過，整體功能上界為各段精確峰值的最大值而非加總。驗證集選任一由完整已求證段組成的前綴不破壞保證；結束於段中間的前綴，僅在該部分段本身已求證（如第 4.6 節安全前綴定理）時涵蓋。同時改多條權重的浮點最佳化不在此列，終點通過不代替全程通過：附錄 A.9 給出端點合格、標記圖全程相同、功能峰值僅原範圍 $1.96\%$，但中途分類翻轉的嚴格反例。
+
+\textbf{證明要點。} 固定模板下更新仍為共同右向量的秩一形式（命題 A.8），行列式事件、頂點分式峰值與有限點分段仿射檢查分別沿用命題 A.3、A.6、A.7；串接由各段對同一參照的峰值取最大值得到。
+
+\subsection*{4.6 最大安全前綴的精確求解}
+本節由第 3.4 節與第 4.1–4.5 節構件（附錄 A 命題 A.3、A.5–A.7）推導最大安全前綴的精確求解。與其他命題相同，本節待獨立複核；新穎性措辭維持候選缺口（查證範圍內未查得直接先行工作，非首創聲明），不作顯著性宣稱。
+
+\subsubsection*{4.6.1 設定與幾何分割}
+沿用第 3、4 節設定：固定緊緻滿維凸多面體輸入域 $\Omega\subset\mathbb R^d$（$d\ge1$）、固定有限深度前饋 ReLU 架構、單一參數沿 $t\in[0,1]$ 變動、其餘參數固定、原始參照 $f_0$、功能預算 $\varepsilon\ge0$、保留比例 $\rho\in(0,1]$、有限指定點集合。三項條件同第 3.4 節：
+
+1. \textbf{拓撲}：$G_t=G_0$（頂點以標記識別、邊以標記序對識別；見第 4.6.5 節範圍說明）。
+
+2. \textbf{功能}：$E(t)=\max_{x\in\Omega}\|f_t(x)-f_0(x)\|_\infty\le\varepsilon$。
+
+3. \textbf{間隔}：對每個指定點 $x$、原預測類 $c$ 與每個競爭類 $\ell$，間隔差 $d_{x,\ell}(t)=f_{t,c}(x)-f_{t,\ell}(x)$ 滿足 $d_{x,\ell}(t)\ge\rho g_0(x)$，且 $\ell<c$ 時另須 $d_{x,\ell}(t)>0$（平手嚴格規則）。二類單 logit 情形即第 3.4／4.4 節帶號間隔條件 $g(t)\ge\rho g_0$，含 $z_0=0$ 時的單側約束 $z(t)\le0$。
+
+另可宣告前綴\textbf{上限} $t_{\max}\in(0,1]$，並註明含端點（$t\le t_{\max}$）或不含端點（$t<t_{\max}$）。不含端點的一例是 $w\Delta<0$ 時第 3.4 節的符號約束（權重保持同號非零；歸零本身另以剪枝證書檢查）。未正規化步長與正規化參數的換算須明寫：更新寫作 $w(s)=w+s\delta$（$\delta=\pm1$）時，若 $w\delta<0$，符號約束在步長單位下為 $s<|w|$；在正規化路徑 $w(t)=w+t\Delta$ 上（$\delta$ 為 $\Delta$ 之符號時 $s=t|\Delta|$），同一約束為 $t<|w|/|\Delta|$，未正規化的 $s<|w|$ 不可直接套用到 $t$。若 $w\Delta\ge0$，非零權重在 $t\in[0,1]$ 全程維持同號。僅在歸零時刻位於 $[0,1]$ 時設符號上限。本定理把 $t_{\max}$ 及其開閉性當作輸入；把特定實作的步長上限換算為 $t_{\max}$ 是呼叫端的責任，依上式進行。
+
+\textbf{前提（起點合格）。} 三項條件（含平手嚴格約束）在 $t=0$ 皆成立。若前提不成立，則 $C_{\mathrm{safe}}=\{s\in[0,1]:\text{三項條件對每個 }t\in[0,s]\text{ 成立}\}$ 為空集合，無安全前綴可求；須先回到合格模型。
+
+令 $\mathcal T,\mathcal U,\mathcal B$ 如第 3.4 節（拓撲候選事件、共同細分幾何候選事件、指定點 ReLU 斷點），並置
+
+\[\begin{gathered}\mathcal G=\mathcal T\cup\mathcal U\cup\mathcal B\cup\{0,1\}\cup\{t_{\max}\ \text{（若宣告上限）}\},\\
+0=a_0<a_1<\dots<a_N=1\ \text{為 }\mathcal G\text{ 排序後的點}.\end{gathered}\]
+
+$\mathcal G$ 為有限集（第 4.1、4.2、4.4 節）。在每個開區間 $I_k=(a_k,a_{k+1})$ 內：$G_t$ 恆定（第 4.1 節，因 $I_k$ 落在 $\mathcal T$ 相鄰兩點之間的區間內）；共同細分的可行基底固定（第 4.2 節）；每個間隔差 $d_{x,\ell}$ 為仿射函數（第 4.4 節，因 $I_k$ 不含 $\mathcal B$ 的點）。事件點 $a_k$ 本身一律直接精確重建，不由相鄰區間推定。
+
+\textbf{候選集約定。} 下述定理假設 $\mathcal T$ 與 $\mathcal U$ 建立時納入 $\Omega$ 面列，原始參照誤差另納入原始胞腔約束列。納入此等列只會擴大候選集，分割仍有限、恆定性論證不受影響；省略此等列的實作不自動繼承保證，須納入或證明等價的候選集。
+
+\subsubsection*{4.6.2 單一幾何區間內的誤差是有限個線性分式絕對值的最大值}
+\textbf{引理（候選頂點表示）。} 固定區間 $I=I_k$。存在有限指標集 $\mathcal V_I$（候選頂點 $\times$ 輸出分量）與仿射式 $u_j+tv_j$、$\alpha_j+\beta_jt$，使得對每個 $t\in I$，
+
+$$E(t)=\max_{j\in\mathcal V_I}
+\left|\frac{u_j+tv_j}{\alpha_j+\beta_jt}\right|,
+\qquad \alpha_j+\beta_jt\ne0\ \text{於 }I,$$
+
+故每個分母在 $I$ 內恆同號。基底行列式恆零的候選予以排除（該基底永不可逆、不代表任何頂點）。
+
+\textit{證明。} 固定 $t$ 時，$f_t-f_0$ 在兩網路模板共同細分（原始參照情形另合併原始胞腔列，第 4.3 節）的每個閉胞腔上仿射，故每個輸出分量在該胞腔上的最大絕對值於胞腔多面體的極點取得。$\mathbb R^d$ 中由合併弱約束（模板列加 $\Omega$ 面列）定義的非空多面體，其極點有 $d$ 個線性獨立的緊約束法向量；稱此選擇為一個\textbf{基底}。由第 4.2 節，每個基底的殘差符號在 $I$ 內恆定，故「在 $I$ 內某處可行」的基底集合等於「在整個 $I$ 可行」的集合；取 $\mathcal V_I$ 為全部此類基底（代表同一頂點的重複無妨）與輸出分量的乘積。對可行基底，頂點 $v(t)$ 由 Cramer 法則給出，其上每個輸出差分量為增廣行列式除以基底行列式（第 4.2 節）；由秩一結構兩者皆為 $t$ 的一次式，得上式，且分母在 $I$ 內不為零，因其孤立根若存在必屬 $\mathcal U\subseteq\mathcal G$。反之，在可行基底點上弱模板約束成立，逐層歸納（$\tau_iL_i^\tau\ge0$ 的單元輸出恰為其模板遮罩值，$L_i^\tau=0$ 時輸出 0）顯示模板公式等於該點實際的 $f_t-f_0$；故每個候選值 $\le E(t)$。兩向不等式給出等式。$\square$
+
+第 4.2 節以 $\mathcal U$ 單獨使用同一論證得到 $E_{\mathrm{path}}=\max_{t\in\mathcal U}E(t)$；此處需要的是區間 \textit{內部}的表示，因為門檻交點 $E(t)=\varepsilon$ 可嚴格落在 $I$ 內部（第 3.4 節）。
+
+\subsubsection*{4.6.3 定理（最大安全前綴精確求解）}
+\textbf{定理。} 在第 4.6.1 節設定與前提下，令 $s^*=\sup C_{\mathrm{safe}}$（若宣告上限，前綴另須滿足 $t\le t_{\max}$ 或 $t<t_{\max}$）。則：
+
+(i) \textbf{有限精確判定。} $s^*$ 由有限次精確運算決定：在 $\mathcal G$ 各點重建 $G_t$、$E(t)$ 與間隔；每個 $I_k$ 取一代表點判定拓撲；在每個 $I_k$ 內求解由 $E(t)$ 候選頂點表示與仿射間隔差給出的有限條仿射不等式。若全部資料（網路參數、$\Omega$ 係數、指定點座標、$\varepsilon$、$\rho$、$t_{\max}$）皆為有理數，則 $s^*$ 為有理數，且以精確有理數運算求得，不依賴浮點容差。
+
+(ii) \textbf{逐候選門檻不等式。} 在 $I=I_k$ 內，對每個 $j\in\mathcal V_I$，以 $\sigma_j$ 記 $\alpha_j+\beta_jt$ 在 $I$ 內的恆定符號，則
+
+$$\left|\frac{u_j+tv_j}{\alpha_j+\beta_jt}\right|\le\varepsilon
+\iff
+\begin{cases}
+\phantom{-}(u_j+tv_j)-\varepsilon\sigma_j(\alpha_j+\beta_jt)\le0,\\
+-(u_j+tv_j)-\varepsilon\sigma_j(\alpha_j+\beta_jt)\le0,
+\end{cases}$$
+
+為兩條仿射不等式 $h(t)=p+qt\le0$。同理，$I$ 內每個間隔條件為仿射不等式 $d_{x,\ell}(t)\ge\rho g_0(x)$（非嚴格）或 $d_{x,\ell}(t)>0$（嚴格）。故在 $I$ 內，功能與間隔條件合起來是有限組仿射嚴格／非嚴格不等式，其在 $I$ 內的解集合為相對 $I$ 的（可能為空的）區間。
+
+(iii) \textbf{門檻恆等區間退化不是有限事件。} 若某仿射門檻函數在 $I$ 內恆零（$p=q=0$），對應方程式——某候選分量恆在 $\pm\varepsilon$ （若其餘候選皆滿足各自不等式，即 $E(t)=\varepsilon$ 於整個 $I$），或某間隔差恆等於 $\rho g_0$——在整個區間成立。此種恆等\textbf{不得} 視為有限個門檻事件 $\mathcal R$、不得使掃描停止、也不產生交點：非嚴格不等式時它在 $I$ 內處處滿足；嚴格不等式 $h(t)<0$ 且 $h\equiv0$ 時它在 $I$ 內處處違反（且由連續性在左端點 $a_k$ 已違反，掃描已在 $a_k$ 或之前停止；見 (iv)）。因此第 3.4 節的 $\mathcal R$ 應讀作「幾何區間內逐候選仿射門檻方程式的解」，退化情形下它是區間的聯集而非有限集；下述首個失效計算以不等式解集合表述，正是為了在此情形仍正確。$E(t)=\varepsilon$ 的孤立內部觸點（兩側 $E<\varepsilon$）不可能出現在單一 $I_k$ 內：由 (ii)，它需要非常數仿射 $h$ 觸及 0 再返回，不可能；觸點可出現在幾何事件點，由該點直接重建處理。
+
+(iv) \textbf{首個失效與端點開閉。} 由左至右掃描 $a_0,I_0,a_1,I_1,\dots$，維持 $[0,a_k]$ 安全。首個失效恰為下列之一，$s^*$ 與 $C_{\mathrm{safe}}$ 形式如述：
+
+1. \textit{事件點失效：} 某條件在 $a_k$ 本身失敗（$G_{a_k}\ne G_0$，或 $\ell<c$ 的嚴格間隔 $d_{x,\ell}(a_k)=0$；注意 $E(a_k)\le\varepsilon$ 與非嚴格間隔在 $a_k$ 處由 $I_{k-1}$ 上安全加連續性得出，不可能是事件點處的\textit{首個}失效，但仍直接檢查）。則 $s^*=a_k$，且 $a_k>0$ 時 $C_{\mathrm{safe}}=[0,a_k)$。
+
+2. \textit{區間立即失效：} $I_k$ 上 $G_t\ne G_0$（代表點判定），或某功能／間隔不等式在任意接近 $a_k$ 右側處違反。則 $s^*=a_k$，$C_{\mathrm{safe}}=[0,a_k]$（$a_k=0$ 時 $C_{\mathrm{safe}}=\{0\}$）：端點本身安全，但無正的延伸。對 $E$ 與間隔，此情形表示門檻方程式已在 $a_k$ 成立（$E(a_k)=\varepsilon$ 或 $d=\rho g_0$）且其後立即違反；嚴格間隔不可能如此失效，因 $d_{x,\ell}(a_k)>0$ 加連續性給出安全鄰域。
+
+3. \textit{區間內交點：} 非恆零仿射門檻方程式在 $I_k$ 內的最小根 $r$，且對應不等式自該處開始違反（非嚴格不等式在 $r$ 之後立即違反；嚴格不等式在 $r$ 本身違反）。則 $s^*=r$；若達界約束皆為非嚴格（等號 $E(r)=\varepsilon$ 或 $d(r)=\rho g_0$ 允許，且 $r\notin\mathcal G$ 故 $G_r$ 等於已檢查的區間圖 $G_0$），$C_{\mathrm{safe}}=[0,r]$；若有嚴格約束達界（$d_{x,\ell}(r)=0$，$\ell<c$）或 $r$ 等於不含端點上限，$C_{\mathrm{safe}}=[0,r)$。
+
+4. \textit{上限或路徑終點：} $t_{\max}$（或 1）之前無失效。則 $s^*=t_{\max}$（或 1）。因 $t_{\max}$ 已納入 $\mathcal G$（第 4.6.1 節），上限點的條件以直接重建檢查，上限與幾何事件重合時亦然；上限含端點且條件在 $t_{\max}$ 成立時為閉（$C_{\mathrm{safe}}=[0,t_{\max}]$），上限不含端點時為開（$C_{\mathrm{safe}}=[0,t_{\max})$），條件在上限點本身失敗時為情形 (iv).1 且 $s^*=t_{\max}$。掃描不檢查 $t_{\max}$ 之後的任何區段。
+
+所有情形下：$s^*$ 本身安全，若且唯若三項條件在 $t=s^*$ 成立，且所宣告的上限（如有）允許該點；$C_{\mathrm{safe}}$ 依此為 $[0,s^*]$、$[0,s^*)$ 或 $\{0\}$。其後重新安全的區間不延伸 $C_{\mathrm{safe}}$。
+
+(v) \textbf{與 $\mathcal T/\mathcal U/\mathcal B/\mathcal R$ 的銜接。} $[0,1]$ 全程安全在 $\mathcal G$ 加區間代表點上判定（第 3.4 節）。最大安全前綴另須 (iv).3 的區間內交點，即 $\mathcal R$ 中屬於 \textit{首個違反}的點；$\mathcal R$ 亦含回復交點（已違反不等式重新滿足之處）與更早失效之後的根，皆不影響 $s^*$。故 $s^*$ 一般\textbf{不}等於 $\min\mathcal R$，二分法只是其數值逼近、不是精確判定。
+
+\textit{證明。} (i)–(ii) 為引理加每個 $I_k$ 上的第 4.1／4.4 節恆定／仿射性；有限性來自 $\mathcal G$、模板與基底、輸出分量、指定點與競爭類皆有限。有理性：候選係數為有理矩陣行列式，仿射根為有理 $p,q$ 的 $-p/q$，代表點可取 $\mathcal G$ 相鄰點中點。(iii) 為仿射不等式 $p=q=0$ 情形。(iv)：$C_{\mathrm{safe}}$ 為初始區間，來自全路徑條件單調性：$[0,s_2]$ 安全且 $s_1\le s_2$ 則 $[0,s_1]$ 安全。掃描依遞增順序檢查 $[0,1]$ 各點，由引理與第 4.1／4.4 節，其對每個 $a_k$ 與每個 $I_k$ 的判定精確且完備：在 $I_k$ 上拓撲恆定，功能／間隔條件恰為 (ii) 的有限仿射系統，其在 $I_k$ 內的首個違反（違反點之下確界）逐約束計算——對 $h(t)=p+qt\le0$（仿射延伸至 $[a_k,a_{k+1}]$）：$h\le0$ 全程或 $h\equiv0$ 時 $I_k$ 內無違反；$h(a_k)>0$ 或（$h(a_k)=0$ 且 $q>0$）時首個違反下確界為 $a_k$；穿越方向上 $h(a_k)<0<h(a_{k+1})$ 時為根 $r\in I_k$；根恰在 $a_{k+1}$ 時延至該點直接檢查。嚴格不等式 $h(t)<0$ 類似，違反含根本身，$h\equiv0$ 全程違反。（在掃描不變量「$a_k$ 安全」下，間隔約束的 $h(a_k)>0$ 與嚴格約束的 $h\equiv0$ 由間隔連續性不可能發生；誤差候選若在 $I_k$ 可行而 $h(a_k)>0$，將與第 4.2 節的單側極限界 $\|L_{a_k}\|\le E(a_k)$ 矛盾。演算法仍把這些分支作立即失效處理，故作為對任何同型候選族的獨立程序亦正確。）因此掃描首次發現失效的那一塊含 $\inf\{t:\text{某條件在 }t\text{ 失敗}\}$，情形區分恰為該下確界是條件失敗的事件點（情形 1）、本身安全但其後任意近處失效的事件點（情形 2）、或區間內根（情形 3）；開閉性由條件在 $s^*$ 本身是否成立決定，如述。情形 4 為掃描耗盡。(v) 為以第 3.4 節語言重述 (iv)。$\square$
+
+\textbf{註記（端點行為）。} (iv) 各情形可由下列端點行為說明：切割線重合退化可給出拓撲區間 $[0,1/2)$，即情形 (iv).1 且 $G_{1/2}\ne G_0$；切割面僅碰到域邊界可給出 $[0,1/2]$，即情形 (iv).2 且 $G_{1/2}=G_0$ 但其後立即圖不同；功能先到交點可給出三重區間 $[0,1/4]$，即情形 (iv).3 非嚴格誤差交點。此等端點行為的明確構造在此省略；其用途僅為說明情形區分，不用於證明。
+
+\subsubsection*{4.6.4 演算法（安全前綴直接求解）}
+\textbf{輸入：} 路徑、$f_0$、$\varepsilon$、$\rho$、指定點、可選上限 $(t_{\max},\text{含／不含端點})$。\textbf{輸出：} $(s^*,\text{閉／開})$，即 $C_{\mathrm{safe}}$ 為 $[0,s^*]$、$[0,s^*)$ 或 $\{0\}$，並附達界約束作為拒絕原因。
+
+1. 建立 $\mathcal T,\mathcal U,\mathcal B$（第 4.1、4.2、4.4 節；含 $\Omega$ 面列，原始參照誤差另含原始胞腔列），加入 $0$、$1$，若宣告上限再加入 $t_{\max}$ 本身，組成 $\mathcal G$，精確排序、去重。掃描不超過 $t_{\max}$：上限之後的區段不檢查；$t_{\max}$ 與幾何事件重合時，它是 $\mathcal G$ 的單一點，如其他事件點直接重建。
+
+2. 在 $a_0=0$ 直接檢查前提（$G_0$、$E(0)$、含平手嚴格的間隔）。若失敗，報告「起點不合格」並停止；不輸出前綴。
+
+3. 對 $k=0,1,\dots$：令 $a=a_k$、$b=a_{k+1}$；宣告上限時恆有 $b\le t_{\max}$（因 $t_{\max}\in\mathcal G$，沒有 $I_k$ 跨越上限；最後檢查的區間止於 $t_{\max}$）。
+
+a. \textit{$I_k$ 上拓撲：} 在一代表點（如中點）重建 $G$。若 $G\ne G_0$，回傳 $(a,\text{閉})$（情形 (iv).2；$a=0$ 時 $\{0\}$）。
+
+b. \textit{$I_k$ 上仿射系統：} 枚舉共同細分在 $I_k$ 上的可行候選頂點，逐候選分量組成兩條仿射不等式（定理 (ii)）；對全部指定點與競爭類組成仿射間隔不等式（非嚴格與嚴格）。恆零的非嚴格門檻函數視為在 $I_k$ 上滿足而捨棄（恆等區間，定理 (iii)）；恆零嚴格函數表示在 $a$ 或之前已失效、掃描本應停止——如此報告，不得默默繼續。
+
+c. 逐不等式計算 $I_k$ 內首個違反下確界（如證明所述），取全部不等式最小值 $r$，記錄達界約束及其中是否有嚴格者。若 $r=a$，回傳 $(a,\text{閉})$（情形 (iv).2）。若 $a<r<b$，達界約束皆非嚴格時回傳 $(r,\text{閉})$，否則回傳 $(r,\text{開})$（情形 (iv).3）。
+
+d. \textit{事件點 $b$：} 精確直接重建 $G_b$、$E(b)$ 與 $b$ 處間隔（絕不除以在 $b$ 為零的基底行列式）。若任一條件在 $b$ 失敗，回傳 $(b,\text{開})$（情形 (iv).1）。若 $b=t_{\max}$ 且三項條件在 $b$ 皆成立：上限含端點時回傳 $(t_{\max},\text{閉})$，不含端點時回傳 $(t_{\max},\text{開})$（此時上限點本身不是可接受的前綴端點，即使三項條件在該點成立）。否則繼續 $k+1$。
+
+4. 掃描到達 1（或含端點上限）且無失效，回傳 $(1,\text{閉})$ （或 $(t_{\max},\text{閉})$）；到達不含端點上限且此前無失效，回傳 $(t_{\max},\text{開})$。
+
+\textbf{正確性要點。} (1) 覆蓋：$\mathcal G$ 加開區間 $I_k$ 分割 $[0,1]$，每一塊精確判定（引理、第 4.1、4.4 節），失效不可能藏在取樣點之間。(2) 順序：掃描回傳\textit{首個}失效，$s^*$ 之後的回復區間正確忽略。(3) 退化：恆零行列式不產生候選與事件；恆零門檻函數為恆等區間，在步驟 3b 處理、不作有限事件；重合根在 $\mathcal G$ 去重，同時達界約束在步驟 3c 合併（一個開端點即結果為開區間）。(4) 端點開閉絕不由單側極限推定：事件點重建（步驟 3d）、區間內根以嚴格性分類（步驟 3c）、區間立即失效保留安全左端點為閉（步驟 3a、3c）。(5) 成本：程序有限但一般非多項式 ——模板與基底同第 5 節組合對象（每模板至多 $\binom{M}{d}+\binom{M}{d+1}+M(d+1)$ 個候選式，$M$ 為約束列數）；第 5 節快篩／派送策略可改計算順序，但不得改變回傳的 $(s^*,\text{開／閉})$。此處不作加速或顯著性宣稱。
+
+\subsubsection*{4.6.5 本節範圍說明}
+三項約定劃定本定理的適用範圍，套用時應留意。第一，頂點身分以標記識別（第 3.2 節、附錄 A.0）：拓撲條件比較的是帶標記圖，追蹤幾何胞腔連續身分是不同概念，本文不涵蓋。第二，候選集 $\mathcal T$ 與 $\mathcal U$ 假設納入 $\Omega$ 面列，原始參照誤差另納入原始胞腔列（第 4.6.1 節）；納入額外列只擴大候選集，省略此等列的實作須證明等價候選集才能繼承保證。第三，上限 $t_{\max}$ 是正規化參數單位的輸入；實作的符號穿越步長上限（$w\Delta<0$）須以 $t<|w|/|\Delta|$ 換算（第 4.6.1 節），該換算與任何特定候選產生程式的對應未經獨立驗證。指定點斷點集 $\mathcal B$ 的明確列舉見命題 A.7。
+
+三項證書的組合方式值得強調：它們共用同一幾何事件分割，預算與間隔門檻交點另行求解（第 3.4 節），卻保護不同對象，任一項通過都不蘊含其餘兩項。標記圖不變只約束激活幾何，輸出仍可大幅漂移；功能誤差受預算約束只界定 logit 偏差，當原間隔小於預算兩倍時分類仍可翻轉；有限點間隔保留也不控制未指定輸入的輸出。因此接受條件必須三項同時全程成立，實驗中亦分別報告拒絕原因，避免把單一指標的通過誤讀為整體安全。反過來說，三項的失敗模式不同，使拒絕原因本身成為診斷資訊：拓撲拒絕指出幾何結構改變，功能拒絕指出輸出漂移過大，間隔拒絕指出指定點分類邊界被侵蝕。上文與附錄 A.9 的解析反例分別隔離這三種失敗，顯示只查終點、只看區域數或只看準確率都會漏掉其中至少一種。
+
+另一個貫穿全稿的界線是「精確」一詞的範圍。精確指當網路參數、定義輸入多面體的係數、指定點座標、誤差預算與間隔保留比例皆為有理數（或具精確表示）、並使用精確算術時，事件集合、圖重建與峰值求值不依賴浮點容差；它不保證浮點推論的捨入行為相同，也不保證訓練過程的隨機性。當原模型由浮點係數轉為量化格點時，量化誤差須另行精確計算並與剪枝誤差分開報告：原浮點模型、量化起點與剪枝後模型三者的準確率與預測變更分列，避免把量化造成的改變歸因於剪枝，或反之。
+
+\section*{5 演算法與成本}
+證書檢查的基本流程是：枚舉模板與候選事件，事件點逐點以精確有理數重建標記圖（依第 3 節的有理性假設），開區間取代表點，功能誤差在事件點以共同細分頂點求值，間隔在有限斷點檢查；求最大安全前綴時，另須在每個幾何區間內精確求解門檻交點方程式 $E(t)=\varepsilon$ 與 $g(t)=\rho g_0$，因交點可落在區間內部而非幾何事件點；三項全程通過才接受該步，接受後重新求證下一步並以原始參照控制累積偏差。終點必要條件快篩可先排除終點已違例的候選，但通過快篩者仍須完整檢查。精確門檻來自事件枚舉加上上述精確求解的門檻交點；二分僅為數值逼近，不產生精確界線。
+
+成本的主要來源是組合量：模板數最壞隨隱藏單元指數成長，每模板候選式至多 $\binom{M}{d}+\binom{M}{d+1}+M(d+1)$ 量級（$M$ 為約束列數），本文不宣稱整體多項式時間。一系列加速階段在不改變證書規格與判定結果的前提下，逐段削減重複幾何工作：分支界限與盒面不相容界排除不可能基底、增量激活探索與串流峰值減少保存量；可行軌跡事件增量維護拓撲、升維切片處理較高維度；串流邊線逐頂點產生真邊、不保存全域邊清單。其後兩輪成本感知嘗試為負面或未區別結果：混合搜尋加多層快取（HCR）總時間反而增加 $2.58\%$、僅 $4/9$ 模型較快；雙成本自適應嘗試 A 對基準加總減少 $7.8\%$，但 $0/6$ 模型峰值 RSS 較低，且慢於探索版對照。精簡幾何階段改走精簡幾何與增量運算（CSR 緊束索引、稀疏精確點積、裁切交點重用、增量秩），完整版 C 在六個新種子 $6$–$8$ 維模型上對串流邊線基準壁鐘加總 $102.62\to76.73$ 秒（$1.34$ 倍）、$6/6$ 較快，列為\textbf{保守預設}。以下計時比較中，B 指凍結的精簡幾何實作 C（保守預設基準），R 指 B 加精確 gcd／有理正規化／比較基本運算，T 指 R 加索引化延遲軌跡重建。延遲軌跡 T 在精確大整數快徑之上延後建構軌跡向量，經兩輪同協議重複驗證（每輪 4 模型$\times$B/R/T）：共同成功之 3 個模型（9–11 維）T 壁鐘皆快於 B 與 R（6/6 配對；降幅 B$\to$T 第一輪 $7.97\%$、第二輪 $5.67\%$，R$\to$T $8.06\%$、$7.14\%$），B$\to$R 兩輪皆略慢（$-0.10\%$、$-1.58\%$）；12 維模型 B/R 兩輪皆於 180 秒逾時，T 第一輪 $174.5$ 秒完成、第二輪（整體較慢之環境）亦逾時。兩輪皆完成之 9 次結果逐欄相同。樣本僅 3 個模型且兩輪非獨立，不宣稱統計顯著；T 僅列\textbf{候選策略}，不取代 C；逾時只比較上限內完成率，不以限時值替代完成時間、不計加速倍率。跨批次計時基準不同，倍率不可串接相乘。
+
+具體而言，分支界限利用秩一結構整棵排除不可能基底子樹：已選列若在路徑兩端秩皆不足，任一子式兩端皆零、整段恆零；盒面不相容界則以凹凸包絡判定某列在前綴內不可能活躍，先自基底候選移除而保留原不等式。增量激活探索把逐神經元決策視為搜尋樹，以保守外包剪除必空分支，非空者仍解真實軌跡，不以啟發式判定安全。升維切片把單座標路徑化為高一維多面體的移動切面，切片頂點恰由切面上的原頂點與切過原邊的交點產生，不要求非退化；拓撲只在可行軌跡區間端點與整列變零事件處可能改變，故可增量更新受影響遮罩的鄰接，其餘不重算。串流邊線以共同緊束列的秩判定真邊，逐頂點以位元列篩選候選並當場產生邊，避免保存全域邊清單與配對去重集合；嚴格同側事件排除只排除整個區間嚴格同號者，端點為零或變號一律保留。這些改動的共同原則是：快篩與派送只決定計算順序與工作量，安全判定永遠回到精確事件檢查；成本估計錯誤只影響時間，不影響接受序列。混合搜尋與雙成本自適應嘗試的負面結果正說明此原則的代價面——快取維護、逐出與記憶體開銷可能抵銷搜尋節省，更多快取層數不等於更高效能，故最終保守預設回到不啟用幾何快取的精簡實作 C，候選 T 亦不啟用跨輪快取。
+
+\section*{6 實驗}
+實驗均為小型量化 ReLU 模型（多為二維輸入、雙隱藏層、$1/32$ 量化），功能預算為原 logit 範圍 $10\%$，間隔保護為指定訓練點半間隔。以下「平均準確率」一律為模型等權宏平均，非筆次合併平均（例：20 組模型實驗證書法宏平均 $82.85\%$，筆次合併為 $69.41\%$）；配對差並列中位數與勝／平／負。結果為描述性配對結果，切分可重疊，不作統計顯著或普遍優勢宣稱；負面、逾時與未區別結果一併保留。
+
+小型模型證書剪枝方面，預定主實驗（9 組模型）證書法與等量幅值法剪除連線逐條相同、測試準確率相同，未支持「證書法準確率更高」；四個模型起點輸出全域恆定，屬極窄網路退化而非剪枝造成。事先鎖定方案的 20 組模型（四資料集各五個新切分）結果見表 1：平均配對差為正但中位數為零，由少數大勝模型主導，且有明確負例——Wine 種子 229 證書法 $86.11\%$ 低於等量幅值 $88.89\%$；Digits 種子 223 兩法選同一集合、全程圖安全，準確率仍由 $60.56\%$ 降至 $46.11\%$，顯示雙重證書不是標籤不變證書。量化微調方面，12 組模型等量比較下，證書排序相對幅值法的宏平均優勢由微調前 $1.78$ 個百分點縮小至微調後 $0.21$ 個百分點；微調後三項終點條件通過率低（表 1），且終點通過不保證微調軌跡全程合格。證書導向座標微調（命題 A.9）69 次接受更新全數通過獨立複核、選用 27 次，訓練交叉熵相對下降約 $0.15\%$，但無測試標籤改變、未取得準確率提升；僅查端點的對照在本批與全程檢查接受序列相同，內部事件額外拒絕未被觀察到，其必要性由解析反例而非本批實驗支持。
+
+由結果檔重算的描述性分解（宏平均；不作顯著性宣稱）可使圖像更清楚。20 組模型實驗中，530 次候選審查有 27.2\% 接受、67.0\% 因終點圖不一致拒絕、5.8\% 因終點功能預算拒絕，故拓撲條件是主要篩除者、預算次之。逐資料集平均配對差（證書減等量幅值，每組 $n=5$）為 Iris $0.00$ pp、Wine $+6.67$ pp、Breast Cancer $+21.75$ pp、Digits $+4.72$ pp。量化起點宏平均準確率為 $83.40\%$；相對起點，證書法變化 $-0.55$ pp、等量幅值法變化 $-8.84$ pp。延遲軌跡計時方面，B$\to$R 降幅兩輪為 $-0.10\%$ 與 $-1.58\%$（R 單獨兩輪皆略慢），B$\to$T 與 R$\to$T 降幅則分別為 $7.97\%$／$5.67\%$ 與 $8.06\%$／$7.14\%$（第 5 節、表 2）；此為共同成功 3 個模型的描述性配對結果，不作顯著性宣稱。
+
+實驗設計上，剪枝候選的排序、接受與停止均不使用驗證或測試標籤，微調選模只用驗證集，測試集僅供報告；等量比較固定實際剪除數，固定需求比較另列，兩者不混稱。資料前處理只以訓練集統計量縮放至盒域，超域樣本截斷並計數；Digits 以訓練集 PCA 降至二維，兩主成分解釋變異約 $28.35\%$–$28.66\%$，故其準確率不能與全維高容量模型直接比較，Breast Cancer 僅為公開分類基準、不作臨床主張。證書審查另以獨立頂點列舉或不同幾何構造複核接受路徑的圖與峰值；此為實作交叉核對，不是第三方形式驗證。計時為同環境配對量測，受負載與執行順序影響，只作量級與相對比較，不作硬體效能宣稱。
+
+\begin{table}[H]\centering
+\textbf{表 1　剪枝與微調關鍵結果（宏平均；負面結果保留）}
+
+\vspace{0.5em}\small\begin{tabular}{>{\raggedright\arraybackslash}p{0.21\textwidth}>{\raggedright\arraybackslash}p{0.21\textwidth}>{\raggedright\arraybackslash}p{0.21\textwidth}>{\raggedright\arraybackslash}p{0.21\textwidth}}
+\hline
+實驗 & 規模 & 主要數字 & 負面／未區別 \\
+\hline
+證書剪枝 & 20 組模型 & 證書 $82.85\%$、等量幅值 $74.56\%$；配對差平均 $+8.29$ pp、中位數 $0.00$ pp、範圍 $-2.78$ 至 $+54.39$ pp；實剪 $144/398$ 條、需求達成 $72.73\%$、$5/20$ 組達目標 & Wine 229 配對負差；Digits 223 準確率大降；中位數為零 \\
+原始參照消融 & 12 組模型 & 同路徑原始參照平均偏差 $2.68\%$ vs 逐段加總 $3.55\%$（8 組嚴格較緊、4 組相等）；間隔保護法少剪 11 條 & 間隔保護未見等量準確率優勢（12 組相等） \\
+等量微調對照 & 12 組、共剪 81 條 & 證書相對幅值 $+1.78$ pp（微調前）$\to$ $+0.21$ pp（微調後）；隨機遮罩 $48.61\%\to69.25\%$ & 微調後三項終點通過：證書法 $3/12$、幅值法 $1/12$、隨機 $0/60$ \\
+證書導向微調 & 12 組模型 & 接受 69 次、選用 27 次；選用前綴最大全程誤差 $4.10\%$；訓練 CE 相對下降約 $0.15\%$ & 無測試準確率提升；5 組保留起點 \\
+\hline\end{tabular}\end{table}
+
+成本策略結果見表 2。各列為同批同模型配對，跨列基準不同、不可串接；兩輪重複驗證仍不宣稱顯著（樣本 3 模型）。
+
+\begin{table}[H]\centering
+\textbf{表 2　證書求解成本策略（同批配對；逾時保留）}
+
+\vspace{0.5em}\small\begin{tabular}{>{\raggedright\arraybackslash}p{0.29\textwidth}>{\raggedright\arraybackslash}p{0.29\textwidth}>{\raggedright\arraybackslash}p{0.29\textwidth}}
+\hline
+策略 & 結果 & 界線 \\
+\hline
+分支界限＋增量幾何 & 平均總耗時 $24.670\to19.447$ 秒（$1.27$ 倍），$8/10$ 模型變快 & 2 個窄型模型略慢 \\
+增量拓撲＋升維切片 & 壁鐘 $2.26$ 倍；新 $8$–$10$ 維模型舊法首輪皆 90 秒逾時、新法六次皆完成 & 僅新版完成時不報精確加速比 \\
+串流邊線 & 控制組加總 $62.12\to35.71$ 秒（$1.74$ 倍），$8/8$ 時間與 RSS 改善 & 名義寬度含失活單元 \\
+混合搜尋＋快取（HCR） & 加總 $131.34\to134.73$ 秒（$0.97$ 倍），$4/9$ 較快、$0/9$ RSS 較低 & 負面結果，未取代基準 \\
+雙成本自適應嘗試 A & 對基準減少 $7.8\%$、$5/6$ 較快 & $0/6$ RSS 較低；慢於探索版對照 \\
+精簡幾何 C（保守預設；基準 B） & $102.62\to76.73$ 秒（$1.34$ 倍），$6/6$ 較快、$3/6$ RSS 較低 & 三架構各兩種子、兩輪計時 \\
+延遲軌跡 T（候選；R 為 B 加精確算術基本運算） & 兩輪共同成功三模型 6/6 配對較快；B$\to$T 降 $7.97\%$／$5.67\%$、R$\to$T 降 $8.06\%$／$7.14\%$ & B$\to$R 兩輪略慢；12 維案 B/R 兩輪逾時、T 第一輪完成第二輪逾時，不計倍率；不宣稱顯著 \\
+\hline\end{tabular}\end{table}
+
+\textbf{重現說明。} 解析反例、20 組模型配對比較與延遲軌跡兩輪計時之程式與結果檔，可向作者索取重現包；關鍵數字可僅以 Python 標準函式庫由包內結果檔重算，完整重訓需固定環境（Python 3.12.16、scikit-learn 1.8.0；計時第一輪另需 Node v24.24.0）。壁鐘絕對秒數依機器而異，12 維案多數執行逾時；所有比較均為描述性結果，不宣稱統計顯著。
+
+\section*{7 限制與未決問題}
+第一，適用範圍限固定有界域、固定架構、單參數路徑與小型量化模型；高維實驗為窄型雙隱藏層，$9$–$12$ 維結果為兩輪同批模型且架構、種子、資料集同時變動，不能隔離維度影響或外推至更寬更深網路。第二，保護對象是帶標記鄰接圖、相對原始參照的全域 logit 誤差與有限指定點半間隔，不等同完整複型同胚、全域分類不變或準確率保證；功能預算與半間隔比例為事先選定的超參數，敏感度未系統研究。第三，精確求解仍受模板與基底組合爆炸限制，最壞複雜度未消除；成本策略的加速均有適用條件與反例，候選策略 T 已有兩輪重複驗證但樣本僅 3 模型、12 維完成未重現，保守預設維持 C。第四，證據鏈仍有未封口處：命題未經獨立學術複核，新穎性僅完成定向查證而非窮盡檢索（候選缺口，非首創聲明），且若干定義約定劃定結果的適用範圍，見第 4.6.5 節與附錄 A.10（頂點身分以標記識別、候選集列、驗證集所選前綴的含義）；步長換算與斷點明確列舉已分別在第 4.6.1 節與附錄 A.7 固定，但與任何特定實作的對應未經獨立驗證。第五，實驗多沿用已使用資料集與可重疊切分，微調對照未含迭代重訓與權重回溯等完整基準，長時間計時結果依機器而異且未全數在單一環境重跑；負面與逾時結果已保留於上文，不作顯著性宣稱。未決問題包括：頂點身分以標記識別的定義邊界（影響命題 A.3／A.9 陳述）、多參數同時更新的證書、全域分類區域證書，以及在真實規模模型上證書成本的可接受範圍。
+
+後續工作的優先序亦應依證據缺口而非效能數字排列。第一是獨立數學複核與文獻窮盡比對，確認聯合框架的陳述邊界與既有工作的重疊範圍；第二是以重複反轉配對、控制架構與有效切換寬度驗證候選策略 T，決定其是否可由候選升為預設；第三是在較寬較深、較高維的已訓練模型上量測證書成本的實際分布，包括逾時率與記憶體峰值，而非只報成功案例的加速比；第四是補齊完整基準（迭代剪枝重訓、權重回溯、隨機剪枝多遮罩分布）與未使用過的外部資料，使準確率比較具備可判讀的參照。在這些完成之前，本文的定位是精確證書框架與其可計算性的工作報告，不宜改寫為普遍剪枝優勢或大規模可擴展性的宣稱。
+
+\section*{8 結論}
+本文把單一權重連續歸零或更新的剪枝／微調，表述為有限事件可充要檢查的三重證書問題：帶標記對偶圖全程不變、相對原始參照的功能誤差全程不超過預算、有限指定點分類間隔全程保留。核心事實是終點檢查不足——胞腔數與圖可在途中改變再回復，功能誤差峰值與分類翻轉可只出現在路徑內部——而秩一結構使這些全程性質化為有限事件與有限斷點的精確檢查。實驗顯示此保護在小型量化模型上可實際執行、能拒絕幾何不安全的候選，但不保證準確率優勢，微調亦不能自動繼承路徑證書；求解成本可逐段壓低，惟每段加速都有條件與負例。目前最穩固的主張是精確等價性與已量測工作量，而非普遍效能或新穎性結論。
+
+\section*{參考文獻}
+[1] J. Richter-Gebert and G. M. Ziegler, "Oriented matroids," in \textit{Handbook of Discrete and Computational Geometry}, 3rd ed., J. E. Goodman, J. O'Rourke, and C. D. Tóth, Eds. Boca Raton, FL, USA: CRC Press, 2017, ch. 6, pp. 159–184, doi: \nolinkurl{10.1201/9781315119601}.
+
+[2] M. C. Brandenburg, J. A. De Loera, and C. Meroni, "The best ways to slice a polytope," \textit{Mathematics of Computation}, vol. 94, no. 352, pp. 1003–1042, 2025, doi: \nolinkurl{10.1090/mcom/4006}. arXiv:2304.14239.
+
+[3] M. Masden, "Algorithmic determination of the combinatorial structure of the linear regions of ReLU neural networks," \textit{SIAM Journal on Applied Algebra and Geometry}, vol. 9, no. 2, pp. 374–404, 2025, doi: \nolinkurl{10.1137/24M1646996}. arXiv:2207.07696.
+
+[4] A. Berzins, "Polyhedral complex extraction from ReLU networks using edge subdivision," in \textit{Proceedings of the 40th International Conference on Machine Learning (ICML)}, PMLR 202, 2023, pp. 2234–2244.
+
+[5] B. Sattelberg, R. Cavalieri, M. Kirby, C. Peterson, and R. Beveridge, "Locally linear attributes of ReLU neural networks," \textit{Frontiers in Artificial Intelligence}, vol. 6, art. 1255192, 2023, doi: \nolinkurl{10.3389/frai.2023.1255192}.
+
+[6] H. Jamil, Y. Liu, C. M. Cole, N. Blanchard, E. J. King, M. Kirby, and C. Peterson, "Dual graphs of polyhedral decompositions for the detection of adversarial attacks," in \textit{2022 IEEE International Conference on Big Data (Big Data)}, 2022, pp. 2913–2921, doi: \nolinkurl{10.1109/BigData55660.2022.10020880}. arXiv:2211.13305.
+
+[7] Y. Liu, C. M. Cole, C. Peterson, and M. Kirby, "ReLU neural networks, polyhedral decompositions, and persistent homology," in \textit{Proceedings of the 2nd Annual Workshop on Topology, Algebra, and Geometry in Machine Learning (TAG-ML)}, PMLR 221, 2023, pp. 455–468. arXiv:2306.17418.
+
+[8] V. Bosca, T. Rask, S. Tanweer, A. R. Tawfeek, and B. Stone, "Topological signatures of ReLU neural network activation patterns," in \textit{Proceedings of the 1st Conference on Topology, Algebra, and Geometry in Data Science (TAG-DS 2025)}, PMLR 321, 2026, pp. 287–301. arXiv:2510.12700.
+
+[9] J. E. Grigsby and K. Lindsey, "On transversality of bent hyperplane arrangements and the topological expressiveness of ReLU neural networks," \textit{SIAM Journal on Applied Algebra and Geometry}, vol. 6, no. 2, pp. 216–242, 2022, doi: \nolinkurl{10.1137/20M1368902}.
+
+[10] J. E. Grigsby, K. Lindsey, R. Meyerhoff, and C. Wu, "Functional dimension of feedforward ReLU neural networks," \textit{Advances in Mathematics}, vol. 482, Part C, art. 110636, Dec. 2025, doi: \nolinkurl{10.1016/j.aim.2025.110636}. arXiv:2209.04036.
+
+[11] J. E. Grigsby, K. Lindsey, and D. Rolnick, "Hidden symmetries of ReLU networks," in \textit{Proceedings of the 40th International Conference on Machine Learning (ICML)}, PMLR 202, 2023, pp. 11734–11760. arXiv:2306.06179.
+
+[12] J. Sherman and W. J. Morrison, "Adjustment of an inverse matrix corresponding to changes in the elements of a given column or a given row of the original matrix (abstract)," \textit{Annals of Mathematical Statistics}, vol. 20, p. 621, 1949, doi: \nolinkurl{10.1214/aoms/1177729959}; and "Adjustment of an inverse matrix corresponding to a change in one element of a given matrix," \textit{Annals of Mathematical Statistics}, vol. 21, no. 1, pp. 124–127, 1950, doi: \nolinkurl{10.1214/aoms/1177729893}.
+
+[13] L. B. Willner, "On parametric linear programming," \textit{SIAM Journal on Applied Mathematics}, vol. 15, no. 5, pp. 1253–1257, 1967, doi: \nolinkurl{10.1137/0115107}.
+
+[14] Y. Alexandr and G. Montúfar, "Constraining the outputs of ReLU neural networks," arXiv:2508.03867, 2025.（Springer 章節版 in press：in \textit{Theoretical Foundations of Deep Learning}, C. Bülte, M. Burger, M. Hein, G. Kutyniok, S. Pokutta, and I. Steinwart, Eds. Cham, Switzerland: Springer, 2027, pp. 3–42, doi: \nolinkurl{10.1007/978-3-032-19919-5_1}.）
+
+[15] T. Serra, X. Yu, A. Kumar, and S. Ramalingam, "Scaling up exact neural network compression by ReLU stability," in \textit{Advances in Neural Information Processing Systems 34 (NeurIPS 2021)}, 2021, pp. 27081–27093. arXiv:2102.07804.
+
+[16] O. Lahav and G. Katz, "Pruning and slicing neural networks using formal verification," in \textit{Proceedings of the 21st Formal Methods in Computer-Aided Design (FMCAD 2021)}, 2021, pp. 183–192, doi: \nolinkurl{10.34727/2021/isbn.978-3-85448-046-4_27}. arXiv:2105.13649.
+
+[17] B. Paulsen, J. Wang, and C. Wang, "ReluDiff: Differential verification of deep neural networks," in \textit{Proceedings of the ACM/IEEE 42nd International Conference on Software Engineering (ICSE 2020)}, 2020, pp. 714–726, doi: \nolinkurl{10.1145/3377811.3380337}. arXiv:2001.03662.
+
+[18] J. Cai, K.-N. Nguyen, N. Shrestha, A. Good, R. Tu, X. Yu, S. Zhe, and T. Serra, "Getting away with more network pruning: From sparsity to geometry and linear regions," in \textit{Integration of Constraint Programming, Artificial Intelligence, and Operations Research (CPAIOR 2023)}, Lecture Notes in Computer Science, vol. 13884. Cham, Switzerland: Springer, 2023, pp. 200–218, doi: \nolinkurl{10.1007/978-3-031-33271-5_14}.
+
+[19] C. Plate, C. Ganzer, M. Hahn, A. Klimek, H. Liu, S. Sager, K. Sundmacher, and H. Wilhelm, "Optimization with region-reduced ReLU neural networks," arXiv:2609.31380 [math.OC], 2026.（預印本，v1 日期 2026-09-25。）
+
+[20] M. Sotoudeh and A. V. Thakur, "Provable repair of deep neural networks," in \textit{Proceedings of the 42nd ACM SIGPLAN International Conference on Programming Language Design and Implementation (PLDI 2021)}, 2021, pp. 588–603, doi: \nolinkurl{10.1145/3453483.3454064}. arXiv:2104.04413.
+
+[21] G. Montúfar, R. Pascanu, K. Cho, and Y. Bengio, "On the number of linear regions of deep neural networks," in \textit{Advances in Neural Information Processing Systems 27 (NIPS 2014)}, 2014, pp. 2924–2932. arXiv:1402.1869.
+
+[22] B. Hanin and D. Rolnick, "Deep ReLU networks have surprisingly few activation patterns," in \textit{Advances in Neural Information Processing Systems 32 (NeurIPS 2019)}, 2019. arXiv:1906.00904.
+
+[23] S. Han, J. Pool, J. Tran, and W. J. Dally, "Learning both weights and connections for efficient neural network," in \textit{Advances in Neural Information Processing Systems 28 (NeurIPS 2015)}, 2015, pp. 1135–1143. arXiv:1506.02626.
+
+[24] J. Frankle and M. Carbin, "The lottery ticket hypothesis: Finding sparse, trainable neural networks," in \textit{International Conference on Learning Representations (ICLR 2019)}, 2019. arXiv:1803.03635.
+
+[25] T. Hoefler, D. Alistarh, T. Ben-Nun, N. Dryden, and A. Peste, "Sparsity in deep learning: Pruning and growth for efficient inference and training in neural networks," \textit{Journal of Machine Learning Research}, vol. 22, no. 241, pp. 1–124, 2021.
+
+[26] Y. LeCun, J. S. Denker, and S. A. Solla, "Optimal brain damage," in \textit{Advances in Neural Information Processing Systems 2 (NIPS 1989)}. San Mateo, CA, USA: Morgan Kaufmann, 1989, pp. 598–605.
+
+[27] A. Renda, J. Frankle, and M. Carbin, "Comparing rewinding and fine-tuning in neural network pruning," in \textit{International Conference on Learning Representations (ICLR 2020)}, 2020. arXiv:2003.02389.
+
+\section*{附錄 A．證明}
+全附錄設定：固定緊緻滿維凸多面體 $\Omega\subset\mathbb R^d$、固定有限深度前饋 ReLU 架構、單一參數沿 $t\in[0,1]$ 變動、其餘固定。隱藏單元依層與層內順序編號，共 $M$ 個；$z_i(t,x)$ 為第 $i$ 個單元預活化，對 $x$ 連續分段仿射、對 $(t,x)$ 連續。精確計算的有理性假設同第 3.4 節；有限事件論證本身對任意實數資料成立。
+
+下列命題編號為 A.1–A.9，在此編號下自足：A.1 為秩一／行列式仿射引理，A.2–A.3 為標記圖有限事件恆定（第一層情形與一般深度），A.4–A.5 為全程誤差事件點最大值，A.6 為原始參照合併複型，A.7 為有限點間隔保護，A.8 為非歸零更新的秩一形式，A.9 為三重證書微調串接，含終點檢查不足的精確反例。
+
+\subsection*{A.0 定義：標記胞腔與帶 0 標記分層標記圖}
+對 $\sigma\in\{-1,0,+1\}^M$，令 $S_\sigma(t)=\{x\in\Omega:\operatorname{sign}z_i(t,x)=\sigma_i\ \forall i\}$。$S_\sigma(t)$ 為凸集，逐層歸納：第一層預活化為全域仿射，符號約束是 $\Omega$ 與半空間或超平面的交；給定前 $l-1$ 層標記後，第 $l$ 層每個預活化在該集合上等於固定仿射式 $L_i^\sigma(t,\cdot)$（上游輸出以遮罩 $\sigma$ 表示，$\sigma_i=0$ 單元輸出 0），再交上 $\{L_i^\sigma>0\}$、$\{L_i^\sigma=0\}$ 或 $\{L_i^\sigma<0\}$ 仍凸。故每個標記至多對應一個胞腔，不會出現同標記的兩個不連通滿維胞腔。
+
+若 $S_\sigma(t)$ 內部非空，$P_\sigma(t)=\overline{S_\sigma(t)}$ 為 \textbf{滿維標記胞腔}。此時每個座標或 $\sigma_i=\pm1$ 且 $z_i$ 在內部恆同號，或 $\sigma_i=0$ 且 $L_i^\sigma(t,\cdot)$ 恆零——否則 $\{L_i^\sigma=0\}$ 至多 $d-1$ 維，與內部非空矛盾。此為 \textbf{0 標記規則}：0 表示該單元在該胞腔上局部恆零，不是「符號未定」；恆零單元不產生切分、不複製 $\pm$ 胞腔。
+
+枚舉使用二元模板 $\tau\in\{-1,+1\}^M$ 的弱約束多面體 $P_\tau^{\le}(t)=\{x\in\Omega:\tau_iL_i^\tau(t,x)\ge0\ \forall i\}$。滿維的 $P_\tau^{\le}(t)$ 可能重複：$L_i^\tau$ 恆零時 $\tau_i$ 取 $+1$ 或 $-1$ 給出同一多面體與同一下游仿射式。\textbf{去重規則}：把所有恆零座標改記為 0，得唯一正規標記 $\sigma$，$P_\tau^{\le}(t)=P_\sigma(t)$；反之正規標記每個 0 座標任意改為 $\pm1$ 不改變弱約束多面體。故枚舉二元模板再去重，恰好枚舉全部滿維標記胞腔，不重不漏。
+
+\textbf{圖} $G_t$ 頂點為滿維標記胞腔 $(P_\sigma(t),\sigma)$；不同頂點相鄰若且唯若 $\dim(P_\sigma(t)\cap P_\rho(t))=d-1$。圖比較以標記識別頂點、以標記序對識別邊；胞腔幾何隨 $t$ 移動不影響頂點身分。輸出層不入 $G_t$。鄰接判準是共享面維度，不是 Hamming 距離（重合超平面可使標記相差兩位仍相鄰；深層中 Hamming 距離一亦不保證共享面）。
+
+\textbf{範圍說明（頂點身分）。} 全文以標記識別頂點身分：不同參數值處的兩胞腔為同一頂點，若且唯若標記相同。沿路徑追蹤幾何胞腔連續身分是不同概念，本文不處理；在該概念下命題 A.3／A.9 須改寫，現有結果不應被解讀為涵蓋該情形。
+
+\subsection*{命題 A.1．秩一傳播與行列式仿射性——已知引理}
+\textit{定位：已知構件（矩陣行列式引理；Willner 1967；見第 2 節），此處僅陳述下文所用形式。}
+
+\textbf{陳述。} 固定完整二元激活模板。各局部預活化（及任一輸出差分量、恆定的 $\Omega$ 面列）的增廣仿射係數列組成矩陣 $M(t)=M(0)+tuq^\top$，$u,q$ 為依模板而定的固定向量；即更新秩至多一。因此 $M(t)$ 任階方形子式皆為 $t$ 的一次式：任一方形子矩陣 $N(t)=N_0+tuv^\top$ 有 $\det N(t)=\det N(0)+t(\det N(1)-\det N(0))$；非恆零子式至多一個孤立根。
+
+\textbf{證明。} 編輯層之前與 $t$ 無關。被編輯單元處，歸零情形預活化變動 $-ta\,e_r\,(q^\top\tilde x)$（$\tilde x=(x,1)$，$q^\top\tilde x$ 為相關上游激活，第一層時為輸入座標；$q=0$ 則無變動），更新情形類似 $t\Delta\,q^\top\tilde x$（A.8）。下游若某層預活化差為 $tc\,q^\top\tilde x$（$c$ 常數向量），下一層為 $tW D c\,q^\top\tilde x$，$D$ 為固定模板遮罩；歸納得全部列（含輸出列）秩一形式。行列式方面，以欄多線性展開 $\det(N_0+tuv^\top)$：擾動取兩欄以上的項中該些欄皆與 $u$ 成比例，行列式為零；僅常數項與單欄擾動一次項存留，得一次式，代入 $t=0,1$ 得上列插值形式。不需 $N_0$ 可逆。$\square$
+
+\subsection*{命題 A.2．有限事件：第一層情形}
+\textit{範圍註記：陳述為第一層剪枝並納入第二層局部仿射式；更深架構適用命題 A.3，A.2 僅保留為其特例，同第 4.1 節。}
+
+\textbf{陳述。} 對每個二元模板收集 $\Omega$ 邊界列與全部局部預活化列；令 $\mathcal T$ 為全部模板下 (i) 全部 $d$ 階法向量行列式、(ii) 全部 $d+1$ 階增廣行列式、(iii) 各仿射列係數元素，在 $[0,1]$ 內的孤立根，聯集端點 $0,1$（恆零式不產生孤立根，保留其零狀態）。則 $G_t$ 在 $\mathcal T$ 相鄰兩點之間的每個開區間內恆定。因此檢查全部事件點與每個開區間任一代表點，即可充要判定全程是否 $G_t=G_0$；圖差分最大值亦在 $\mathcal T\cup\{\text{代表點}\}$ 取得。事件點須逐點精確重建。
+
+\textbf{證明。} 取此種開區間 $I$。(i) \textit{恆零狀態與去重在 $I$ 內恆定：} 每個係數元素為 $t$ 的一次式、其根若存在已納入 $\mathcal T$，故在 $I$ 內或恆零、或恆非零；於是「列是否恆零」、每個正規標記的 0 座標集合、A.0 去重對應在 $I$ 內固定。(ii) \textit{可行性與維度由行列式符號決定：} 固定模板弱約束多面體有界（$\Omega$ 緊緻）。取 $d$ 列法向量基底 $I_0$，基底行列式在 $I$ 內或恆零、或恆非零；可逆時交點 $v_{I_0}(t)$ 由 Cramer 法則給出，其餘每列殘差為帶號增廣行列式除以基底行列式，分子分母在 $I$ 內皆不變號，故殘差正、負、零固定。於是每個基底在 $I$ 內或全程可行、或全程不可行；兩基底給出同一頂點若且唯若各自交點滿足對方基底等式，亦由固定殘差決定；故頂點集合與頂點重合關係固定。非空面 $F$ 的緊約束列集合 $J$（在 $F$ 上恆取等式的列）滿足 $\dim F=d-\operatorname{rank}\{n_j:j\in J\}$：$\operatorname{aff}F$ 含於 $\{x:n_j^\top x=b_j,j\in J\}$；反之取 $x_0\in\operatorname{relint}F$，非緊約束在 $x_0$ 嚴格成立，沿緊約束法向量零空間作夠小移動仍留在 $F$ 內。$J$ 由頂點殘差決定（一列在 $F$ 上恆等式若且唯若在 $F$ 每個頂點殘差為零，而 $F$ 頂點屬已固定的頂點集合）。秩由 $d$ 階子式決定：$\operatorname{rank}\{n_j:j\in J\}$ 等於最大的 $r$，使得 $J$ 中 $r$ 列能與 $\Omega$ 邊界法向量合併成 $\mathbb R^d$ 基底（獨立集可由張成 $\mathbb R^d$ 的邊界法向量集以 Steinitz 交換延伸為基底；相依集不能含於任何基底）。這些行列式在 $I$ 內不變號，故秩與面維度固定；特別地每個模板多面體是否滿維、從而滿維標記胞腔集合，在 $I$ 內固定。(iii) \textit{鄰接：} 不同滿維胞腔 $P=P_\sigma(t)$、$Q=P_\rho(t)$ 滿足
+
+$$P\cap Q=\{x\in P:z_i(t,x)=0\ \forall i\text{ 使 }\sigma_i\ne\rho_i\}.$$
+
+（$\subseteq$）$\sigma_i=-\rho_i\ne0$ 時兩側弱符號相反迫使 $P\cap Q$ 上 $z_i=0$；$\rho_i=0$ 時 $z_i$ 在 $Q$ 內部恆零，由連續性在閉包上恆零；$\sigma_i=0$ 同理。（$\supseteq$）逐層歸納驗證 $x$ 滿足 $\rho$ 全部弱約束：第一層預活化全域仿射；$\sigma_i=\rho_i$ 時弱符號由 $x\in P$ 給出，$\sigma_i\ne\rho_i$ 時 $z_i(t,x)=0$ 同時滿足兩側弱符號。歸納步驟：截至第 $l-1$ 層，異標記單元預活化為 0、輸出為 0，同標記單元輸出與 $\sigma$ 模板一致，故第 $l$ 層實際預活化等於 $\rho$ 模板仿射式 $L_i^\rho(t,x)$，再由同上理由滿足 $\rho_i$ 弱符號。於是 $x\in P_\rho^{\le}(t)=Q$。右側又是 $P$ 的面（或空集）：在 $P$ 上實際預活化等於 $L_i^\sigma(t,\cdot)$，依 $\sigma_i=+,-,0$ 分別 $\ge0$、$\le0$、恆零，故每個 $\{L_i^\sigma=0\}\cap P$ 是 $P$ 的面或 $P$ 本身，有限個面的交仍是面或空集。其維度由 (ii) 給出、緊約束集合由頂點殘差固定，故 $\dim(P\cap Q)$ 在 $I$ 內固定，鄰接邊集合不變。事件點不在開區間論證範圍內，逐點直接重建。$\square$
+
+\subsection*{命題 A.3．有限事件：一般深度}
+\textbf{陳述。} 同 A.2，模板遍歷全部隱藏層，$\mathcal T$ 由 A.1 秩一矩陣 $M_\sigma(t)$ 建立（$d$ 階法向量行列式、$d+1$ 階增廣行列式、係數元素；含端點；恆零式保留零狀態、不產生孤立根）。$\mathcal T$ 為保守超集：不保證每個根實際引發變動。則 $G_t$ 在 $\mathcal T$ 相鄰兩點之間恆定，且 $\max_{t\in[0,1]}\Delta(G_0,G_t) =\max_{t\in\mathcal T\cup\{\text{代表點}\}}\Delta(G_0,G_t)$，$\Delta$ 為標記頂點與標記邊對稱差計數；特別地，全程 $G_t=G_0$ 若且唯若全部事件點與代表點差分為 0。若剪除輸出層權重，全部隱藏預活化固定，$\mathcal T=\{0,1\}$ 已足夠且差分為 0。
+
+\textbf{證明。} A.1 給出任意深度秩一形式後，與 A.2 相同：(i) 恆零狀態／去重，(ii) 基底可行性、頂點重合、緊約束集合、秩與面維度，(iii) 鄰接交集恆等式逐層歸納——(iii) 歸納本身即一般深度論證，兩層版為其特例。$\square$
+
+\textit{範圍：} 頂點身分以標記識別，同 A.0。
+
+\subsection*{命題 A.4．全程誤差在事件點取最大值：第一層情形}
+\textbf{陳述。} 令 $E(t)=\max_{x\in\Omega}\|f_t(x)-f_0(x)\|$，$\mathcal U$ 以 A.2 規則由兩網路模板合併約束列建立（含 $\Omega$ 列與端點）。則 $E_{\mathrm{path}}=\max_{t\in[0,1]}E(t)=\max_{t\in\mathcal U}E(t)$：全程最大值在有限事件點取得，不假設 $E(t)$ 單調。有理資料且採 $L_\infty$ 範數時，此最大值為可精確計算的有理數。（一般範數下取得最大值的陳述如證明成立；精確有理計算僅主張 $L_\infty$——見 A.10。）
+
+\textbf{證明。} 固定 $\mathcal U$ 相鄰兩點之間的開區間 $(a,b)$ 與 $t_0\in(a,b)$。固定 $t$ 時輸出差在每個共同細分閉胞腔上仿射、範數凸，故 $E(t_0)$ 在某胞腔頂點 $x_0$ 取得。取 $x_0$ 處 $d$ 列獨立緊約束法向量組成基底 $I_0$；其行列式為一次式、在 $t_0$ 非零、根已納入 $\mathcal U$，故在整個 $(a,b)$ 非零，$v_{I_0}(t)$ 在 $(a,b)$ 上有定義。其餘每列在 $v_{I_0}(t)$ 的殘差是增廣行列式除以基底行列式，符號在 $(a,b)$ 固定；殘差若在內點 $t_0$ 為零，其一次式分子在 $t_0$ 為零且在 $(a,b)$ 內無根，除非恆零，故分子恆零、殘差恆零。於是 $v_{I_0}(t)$ 在整個 $(a,b)$ 可行、落在 $\Omega$ 內，且其上輸出差為（把各輸出差列增廣到基底矩陣取 Schur 補／行列式商，）
+
+$$\phi(t)=f_t(v_{I_0}(t))-f_0(v_{I_0}(t))
+=\frac{u+tv}{\alpha+\beta t},\qquad t\in(a,b),$$
+
+分子分母由 A.1 皆一次式。端點極限：$\beta=0$ 時 $\phi$ 仿射。$\beta\ne0$ 時寫 $\phi(t)=p+q/(\alpha+\beta t)$；純量 $1/(\alpha+\beta t)$ 在 $(a,b)$ 單調，且 $\phi$ 有界，因 $v_{I_0}(t)\in\Omega$ 且 $(t,x)\mapsto f_t(x)-f_0(x)$ 在緊緻集合 $[0,1]\times\Omega$ 上連續。故或 $q=0$（$\phi$ 恆定）、或該純量有界；兩種情形單側極限 $L_a=\lim_{t\to a^+}\phi(t)$、$L_b=\lim_{t\to b^-}\phi(t)$ 皆存在且有限。取 $t_n\to a^+$，由 $\Omega$ 緊緻，$v_{I_0}(t_n)$ 有收斂子序列、極限 $x^*\in\Omega$；由聯合連續性 $L_a=f_a(x^*)-f_0(x^*)$，故 $\|L_a\|\le E(a)$；同理 $\|L_b\|\le E(b)$。$\phi(t)$ 沿 $L_a$ 與 $L_b$ 連成的線段以單調純量參數化移動，範數凸，故 $\|\phi(t)\|\le\max(\|L_a\|,\|L_b\|)\le\max(E(a),E(b))$。在 $t=t_0$ 得 $E(t_0)\le\max(E(a),E(b))$；$t_0$ 任意，故開區間內不超過兩端事件值，$E_{\mathrm{path}}=\max_{t\in\mathcal U}E(t)$。事件點本身以該 $t$ 的頂點枚舉直接求值（不除以為零的行列式）。$\square$
+
+\subsection*{命題 A.5．全程誤差在事件點取最大值：一般深度}
+\textbf{陳述。} 同 A.4，任意有限深度：$\mathcal U$ 以 A.3 規則由 $f_t$ 與 $f_0$ 合併模板建立（編輯層之前共用上游模板；$f_0$ 附加列恆定，故合併矩陣由 A.1 仍秩一；含端點，可聯集 $\mathcal T$），$E_{\mathrm{path}}=\max_{t\in[0,1]}E(t)=\max_{t\in\mathcal U}E(t)$，有理資料、$L_\infty$ 下為可精確計算的有理數。A.3＋A.5 組成單步接受條件 $\Delta=0$ 且 $E_{\mathrm{path}}\le\varepsilon$；多步剪枝須每步重新求證並控制累積偏差（A.6）。
+
+\textbf{證明。} 同 A.4，A.1 一般深度形式給出全部基底與增廣行列式（含增廣到基底矩陣的輸出差列；各分量共享基底行列式分母）的一次性。$\square$
+
+\subsection*{命題 A.6．原始參照合併複型}
+\textbf{假設。} 多步剪枝逐段進行，每段只變動單一連線，各段串接（第 $i$ 段起點為第 $i-1$ 段終點）；$f_0$ 固定為原始（量化）參照網路；$f_{i,t}$，$t\in[0,1]$，為第 $i$ 段路徑；$e_i$ 為相鄰模型參照（段起點）的 A.5 精確全段誤差。
+
+\textbf{陳述。} $E_i^*=\max_{x\in\Omega,t\in[0,1]}\|f_{i,t}(x)-f_0(x)\|_\infty$ 可由事件求值精確求出，且整條已接受路徑對原模型的精確最大偏差滿足 $B_k^*=\max_{1\le i\le k}E_i^*\le\sum_{i=1}^k e_i$。$B_k^*\le\varepsilon$ 時全路徑功能條件成立。嚴格緊於逐段加總的情形存在（解析例：兩段各 $e_i=1$、加總 2，而 $B^*=1$；預算 1.5 時原始參照證書容許第二段、加總不容許）。此構件不保證貪婪排序剪得最多，也不直接保證浮點重訓模型。
+
+\textbf{證明。} 原始滿維胞腔閉包覆蓋 $\Omega$：二元模板弱約束多面體有限個且覆蓋 $\Omega$（每點依實際符號、零座標任意選邊即屬某模板），而有限個低維多面體不能覆蓋滿維凸 $\Omega$ 任一點的相對鄰域，故每點都是滿維模板多面體的極限點。原始胞腔約束與輸出仿射係數不隨 $t$ 變動；與移動模板合併後仍為秩一形式（A.1）。以合併系統全部候選基底行列式與增廣行列式建立事件集並加入端點；每個開區間內可行基底固定、每個頂點輸出差分量為分母恆同號的線性分式；A.4 端點極限論證把區間內值界於兩端事件值。每個事件 $t$ 精確重建原始網路與當前網路共同細分，在其頂點上取最大值，得 $E_i^*$ 精確值。不等式方面，對第 $i$ 段任一 $(t,x)$，沿已完成段端點在 $f_{i,t}(x)$ 與 $f_0(x)$ 之間作三角不等式；各項不超過對應 $e_j$；對 $t,x,i$ 取最大值。精確性來自事件求值，而非不等式本身。$\square$
+
+\subsection*{命題 A.7．有限點分類間隔保護}
+\textbf{假設。} 有限指定點集合，皆位於保護域內，$X_{\mathrm{designated}}\subseteq\Omega$；每點原預測類 $c$（最小索引 argmax）與原間隔 $g_0=f_{0,c}(x)-\max_{\ell\ne c}f_{0,\ell}(x)$ 已知。要求對全部 $t$、每個競爭類 $\ell$：$d_\ell(t):=f_{t,c}(x)-f_{t,\ell}(x)\ge\rho g_0$，且 $\ell<c$ 時 $d_\ell(t)>0$（實驗取 $\rho=1/2$）。二類單 logit 情形：$z>0$ 為類 1、否則類 0（平手 $z_0=0$ 歸類 0）；帶號間隔 $c_0=1$ 時 $g(t)=z(t)$、$c_0=0$ 時 $g(t)=-z(t)$，$g_0=|z_0|$；條件為全部 $t$ $g(t)\ge\rho g_0$。則 $z_0>0$ 蘊含 $z(t)\ge\rho z_0>0$；$z_0<0$ 蘊含 $z(t)\le\rho z_0<0$；$z_0=0$ 給出 $-z(t)\ge0$，即 $z(t)\le0$——保留類 0 含平手，是單側約束、不是空條件。
+
+\textbf{陳述。} 此條件可由有限斷點精確充要檢查：逐競爭類檢查該點 logits 全部公共斷點的間隔不等式與平手嚴格性即足。快速充分條件：$(1-\rho)g_0\ge2E_i^*$（二類 $\ge E_i^*$）蘊含條件成立，此處用到 $x\in\Omega$；指定點在 $\Omega$ 外時，僅憑 $E_i^*$ 得不到此蘊含，須另行計算逐點誤差上界。未通過不代表失敗，改用精確斷點檢查。（嚴格 $>$ 版為保守充分條件，亦正確。）保護的是原模型預測（含原錯誤標籤）與有限點間隔，不蘊含整個 $\Omega$ 分類不變，也不保證測試準確率。
+
+\textbf{證明。} 固定指定點 $x$。編輯參數上游全部激活在 $x$ 處對 $t$ 恆定；被編輯單元預活化在 $x$ 處為 $t$ 的仿射函數。對下游逐層歸納，每個預活化在 $x$ 處為 $t$ 的連續分段仿射函數、斷點有限：仿射組合保持此性，連續分段仿射函數的 ReLU 亦然，其斷點含於原斷點加非恆零仿射段的孤立根（有限個；恆零段不貢獻斷點，見下述列舉）。故全部 logits 與每個 $d_\ell$ 皆連續分段仿射、公共斷點集 $\mathcal B$ 有限（對指定點取聯集）。相鄰斷點之間 $d_\ell$ 仿射，故非嚴格不等式 $d_\ell\ge\rho g_0$ 由端點經線性插值得全段成立，嚴格不等式 $d_\ell>0$ 亦然（仿射且兩端 $>0$ 蘊含內部 $>0$）；必要性由斷點在路徑上直接得出。注意 $\ell<c$ 時 $d_\ell(0)>0$ 嚴格，因 $c$ 是\textit{最小} argmax 索引；$\ell>c$ 時 $d_\ell\ge\rho g_0\ge0$ 允許平手，平手規則判給 $c$。快速條件：因假設 $x\in\Omega$，$|f_{t,\cdot}(x)-f_{0,\cdot}(x)|_\infty\le E_i^*$ 使每個 $d_\ell$ 偏移至多 $2E_i^*$（二類帶號間隔至多 $E_i^*$），故所述不等式下 $d_\ell(t)\ge g_0-2E_i^*\ge\rho g_0$；$\ell<c$ 嚴格性：$g_0>0$ 時 $d_\ell(t)\ge\rho g_0>0$；$g_0=0$ 時假設迫使 $E_i^*=0$，故 $d_\ell(t)=d_\ell(0)>0$。$\square$
+
+\textbf{$\mathcal B$ 的列舉。} 斷點可在每個指定點 $x\in\Omega$ 以逐層遞迴明確列出。對每個已計算單元，維護其預活化作為 $t$ 的連續分段仿射函數：有限排序斷點集，加上每段上的仿射式 $p+qt$。初始輸入座標對 $t$ 恆定（斷點集空），被編輯單元預活化對 $t$ 仿射。下一層單元的預活化是上游 ReLU 輸出的仿射組合加偏差：取上游斷點集聯集；每段上每個上游輸出皆仿射（恆為 $0$ 或等於其預活化），故組合在該段為單一仿射式 $p+qt$。對此單元套 ReLU 時，每段至多新增一個斷點：$q\ne0$ 且根 $t=-p/q$ 嚴格落在段內時加入。若 $p=q=0$，仿射段恆零：根有無限多個，但不貢獻任何斷點，因 ReLU 輸出在該段恆為 $0$、無符號變化；此類恆零段記錄為零區段，不作事件。根恰在段端點時已在集合中，不重複加入。逐層進行至輸出 logits，對指定點取聯集（並加入 $0$ 與 $1$），得有限集 $\mathcal B$，含每個間隔差 $d_\ell$ 的全部斷點；其中可能含實際無符號變化的點，對檢查無害。列舉的永遠只是非恆零仿射段的孤立根。
+
+\subsection*{命題 A.8．非歸零更新的秩一形式}
+\textbf{陳述。} 單一現存隱藏權重作更新 $w(t)=w+t\Delta$，$\Delta=w'-w$，$t\in[0,1]$，其餘參數固定。對每個固定二元模板 $\sigma$，增廣仿射係數矩陣滿足 $A_\sigma(t)=A_\sigma(0)+tu_\sigma q_\sigma^\top$，更新秩至多一。同號非零端點 $ww'>0$ 保護稀疏支撐（線段不經過零）；秩一推導本身不要求同號。加入 $\Omega$ 列、模板符號約束或原始固定胞腔，只使 $u_\sigma$ 增加常數列或符號變更，秩一性仍成立。不同模板 $q_\sigma$ 可以不同；不需整個輸入域共用一個 $q$。此為 A.1 的自然延伸，而非新秩一定理。
+
+\textbf{證明。} 同 A.1：編輯層上游與 $t$ 無關；被編輯預活化列增加 $t\Delta q^\top$（$\tilde x=(x,1)$，$q^\top\tilde x$ 為上游激活）；下游固定權重矩陣、固定對角遮罩與固定偏置以歸納保持形式（列 $=u^\top+t\alpha q^\top$，$\alpha$ 常數），輸出列亦然。$\square$
+
+\subsection*{命題 A.9．三重證書微調串接}
+\textbf{假設。} 單一現存隱藏權重非歸零更新 $w(t)=w+t\Delta$，同號非零端點（支撐受保護）；其餘參數固定。接受條件為同一原始參照下、對全部 $t$ 同時成立：$G(t)=G_0$、全域功能誤差 $\le\varepsilon$、指定點間隔如 A.7 保留。
+
+\textbf{陳述。} 三項條件可由有限事件與有限斷點精確檢查。若原剪枝路徑已通過且每步更新全程通過，串接後全程通過，整體功能上界為各段精確峰值（含原剪枝峰值）的最大值，而非加總。驗證集選任一由完整已求證段組成的前綴不破壞保證；結束於段中間的前綴，僅在該部分段本身已求證（如第 4.6 節安全前綴定理）時涵蓋。同時改多條權重的浮點最佳化不在此列，終點通過不代替全程通過，嚴格反例如下。令 $\Omega=[-1,1]^2$，$h=\mathrm{ReLU}(wx_1)$，$s=\mathrm{ReLU}(x_2+2)$，輸出 logit $z=4h-8\mathrm{ReLU}(h-2)+200s-407$，單一權重 $w$ 由 3 連續增至 5（$w(t)=3+2t$），其餘參數固定。因 $x_2+2>0$ 於 $\Omega$，$s$ 恆激活；直線 $x_1=0$ 與 $x_1=2/w\in[2/5,2/3]$ 對每個 $t$ 將 $\Omega$ 分成三個滿維胞腔，單元 $(h,s,\mathrm{ReLU}(h-2))$ 的標記為 $(-,+,-)$、$(+,+,-)$、$(+,+,+)$，帶標記對偶圖全程為同一三頂點路徑。在指定點 $(1/2,0)\in\Omega$，$s=2$、$h=w/2$，得 $t=0$（$w=3$，$h=3/2$）時 $z=-1$、$t=1/2$（$w=4$，$h=2$）時 $z=+1$、$t=1$（$w=5$，$h=5/2$）時 $z=-1$：兩端保留原類別與原間隔 1，中途類別翻轉。全域輸出差可精確求出：記 $\phi(h)=4h-8\mathrm{ReLU}(h-2)$，$w=3$ 時 $h\in[0,3]$、$\phi\in[0,8]$，$200s\in[200,600]$，原 logit 範圍為 $[-207,201]$、寬 $408$；因 $\phi$ 為 $4$-Lipschitz，且對所有 $w\in[3,5]$ 均有 $|\mathrm{ReLU}(wx_1)-\mathrm{ReLU}(3x_1)|\le(w-3)|x_1|\le2$，全路徑輸出差至多 8，而 $|z_{w=5}-z_{w=3}|$ 於 $x_1=1$ 達此上界（$\phi$ 由 4 變 $-4$），即原範圍的 $8/408\approx1.96\%$，小於 $10\%$ 預算。終點檢查與功能預算都會接受此更新，唯有全程間隔檢查拒絕。精確算術驗算程式收於重現包。
+
+\textbf{證明。} 由 A.8，更新在每個固定模板下秩一，故 A.3（行列式事件、事件間圖恆定、含退化事件的事件重建）、A.6（原始參照合併複型、頂點線性分式峰值、事件求值）與 A.7（有限點分段仿射間隔、含平手規則的斷點檢查）的證明以 $w(t)=w+t\Delta$ 取代歸零後逐字適用；這些證明皆不使用終點權重為零，只用秩一形式與對 $t$ 的仿射性。串接：串接路徑每點屬某一段，該段上三項條件相對同一 $f_0$ 成立；全體功能峰值為各段峰值最大值。陳述所指驗證集所選前綴為初始完整段的聯集，故繼承保證；段中間端點須另行求證該部分段（第 4.6 節）。$\square$
+
+\textbf{註記（驗證集所選前綴）。} 上述陳述中，驗證集所選前綴指初始完整已求證段的聯集。前綴結束於段中間不在本命題單獨涵蓋範圍；此類端點僅在該部分段本身已求證時可接受，例如由第 4.6 節最大安全前綴定理求證。頂點身分以標記識別，同 A.0。
+
+\subsection*{A.10 範圍說明與未決問題}
+下列各點劃定上述命題成立與不成立的範圍。
+
+-- \textbf{頂點身分。} 全文以標記識別頂點（A.0）。沿路徑追蹤幾何胞腔連續身分是不同概念；命題 A.3、A.9 未對其陳述，須改寫後才適用。
+
+-- \textbf{步長換算。} 命題以正規化參數 $t$ 陳述。非零權重朝零移動時（$w\Delta<0$），未正規化步長單位的符號上限（$w(s)=w+s\delta$ 時 $s<|w|$）在路徑 $w(t)=w+t\Delta$ 上換算為 $t<|w|/|\Delta|$（第 3.4、4.6.1 節）；與任何特定實作步長約定的對應未經獨立驗證。
+
+-- \textbf{候選集列。} 安全前綴定理假設 $\mathcal T$、$\mathcal U$ 納入 $\Omega$ 面列，原始參照誤差另納入原始胞腔列。納入額外列只擴大候選集；省略此等列的實作須證明等價候選集。
+
+-- \textbf{斷點列舉。} 列舉 $\mathcal B$ 的明確逐層程序見命題 A.7；只列舉非恆零仿射段的孤立根，恆零段不貢獻斷點。
+
+-- \textbf{命題 A.2、A.4 的範圍。} 此二者為第一層（雙隱藏層）陳述，保留為命題 A.3、A.5 的特例；更深架構不應單獨引用。
+
+-- \textbf{精確性範圍。} 精確有理值僅對有理資料與 $L_\infty$ 主張（第 4.6 節 $s^*$ 有理亦然）。任意實數資料須另行指定精確表示（第 3.4 節）；其他範數下最大值取得成立，但值不必然有理。
+
+-- \textbf{驗證集所選前綴。} 命題 A.9 中指初始完整已求證段的聯集；段中間端點須另行求證該部分段，例如以第 4.6 節。
+
+-- \textbf{安全前綴推導。} 第 4.6 節定理是由命題 A.3、A.5–A.7 構件推導，應如此審查；說明其情形區分的端點行為未附明確構造，且不用於證明。
+
+-- \textbf{複核狀態。} 命題待獨立學術複核；內部核對不是獨立複核。新穎性維持候選缺口，不作顯著性宣稱。
+
+\end{document}

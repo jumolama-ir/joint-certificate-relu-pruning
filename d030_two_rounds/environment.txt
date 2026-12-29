@@ -1,0 +1,4 @@
+v24.24.0
+Python 3.12.16
+numpy 2.3.5 sklearn 1.8.0
+x86_64

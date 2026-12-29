@@ -1,0 +1,64 @@
+{
+  "schedule": [
+    [
+      "9d_1181",
+      75,
+      [
+        "B",
+        "R",
+        "T"
+      ]
+    ],
+    [
+      "10d_1187",
+      120,
+      [
+        "T",
+        "B",
+        "R"
+      ]
+    ],
+    [
+      "11d_1193",
+      180,
+      [
+        "R",
+        "T",
+        "B"
+      ]
+    ],
+    [
+      "12d_1201",
+      180,
+      [
+        "B",
+        "T",
+        "R"
+      ]
+    ]
+  ],
+  "max_prune": 1,
+  "max_tune": 1,
+  "fields": [
+    "prune",
+    "pruneLog",
+    "tune",
+    "tuneLog",
+    "bestStep",
+    "test",
+    "refTest",
+    "final",
+    "budget",
+    "pathPeak",
+    "endpointError",
+    "pruneNNZ",
+    "exploredPeak",
+    "trace",
+    "endpointError",
+    "rankEvals",
+    "tuneChecks",
+    "tuneSkips"
+  ],
+  "normalization": "same model all versions",
+  "planned": "2026-12-28 before first timing"
+}

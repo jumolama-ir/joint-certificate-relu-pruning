@@ -1,0 +1,10 @@
+{
+  "sources": [
+    {
+      "filename": "main.tex",
+      "usage": "toplevel"
+    }
+  ],
+  "compiler": "xelatex",
+  "texlive_version": "2023"
+}

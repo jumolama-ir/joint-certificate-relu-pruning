@@ -1,0 +1,190 @@
+[
+  {
+    "case": "new-BreastCancer_12d_1201_2x1-T.json",
+    "name": "BreastCancer",
+    "d": 12,
+    "seed": 1201,
+    "accepted": 2,
+    "geometric_probes": 2,
+    "training_point_probes": 3410,
+    "test_n": 114,
+    "final_graph_error_prediction": true,
+    "steps": [
+      {
+        "edge": {
+          "l": 0,
+          "i": 0,
+          "j": 11,
+          "delta": "3"
+        },
+        "delta": 3,
+        "peak": "27744",
+        "geometry": [
+          [
+            "1/2",
+            "13872"
+          ],
+          [
+            "1",
+            "27744"
+          ]
+        ],
+        "endpoint": "27744"
+      },
+      {
+        "edge": {
+          "l": 0,
+          "i": 1,
+          "j": 10
+        },
+        "delta": -16,
+        "peak": "368771072",
+        "geometry": [],
+        "endpoint": "368771072"
+      }
+    ],
+    "wall_s": 30.724967106000122,
+    "status": "ok"
+  },
+  {
+    "case": "new-BreastCancer_9d_1181_2x2-T.json",
+    "name": "BreastCancer",
+    "d": 9,
+    "seed": 1181,
+    "accepted": 2,
+    "geometric_probes": 2,
+    "training_point_probes": 3410,
+    "test_n": 114,
+    "final_graph_error_prediction": true,
+    "steps": [
+      {
+        "edge": {
+          "l": 0,
+          "i": 1,
+          "j": 0,
+          "delta": "1"
+        },
+        "delta": 1,
+        "peak": "13011",
+        "geometry": [
+          [
+            "1/2",
+            "13011/2"
+          ],
+          [
+            "1",
+            "13011"
+          ]
+        ],
+        "endpoint": "13011"
+      },
+      {
+        "edge": {
+          "l": 0,
+          "i": 0,
+          "j": 5
+        },
+        "delta": -8,
+        "peak": "248573952",
+        "geometry": [],
+        "endpoint": "248573952"
+      }
+    ],
+    "wall_s": 4.104267414000105,
+    "status": "ok"
+  },
+  {
+    "case": "new-Wine_10d_1187_2x1-T.json",
+    "name": "Wine",
+    "d": 10,
+    "seed": 1187,
+    "accepted": 2,
+    "geometric_probes": 2,
+    "training_point_probes": 1060,
+    "test_n": 36,
+    "final_graph_error_prediction": true,
+    "steps": [
+      {
+        "edge": {
+          "l": 0,
+          "i": 1,
+          "j": 9,
+          "delta": "2"
+        },
+        "delta": 2,
+        "peak": "23310",
+        "geometry": [
+          [
+            "1/2",
+            "11655"
+          ],
+          [
+            "1",
+            "23310"
+          ]
+        ],
+        "endpoint": "23310"
+      },
+      {
+        "edge": {
+          "l": 1,
+          "i": 0,
+          "j": 1
+        },
+        "delta": -32,
+        "peak": "1938988720128/5621",
+        "geometry": [],
+        "endpoint": "1938988720128/5621"
+      }
+    ],
+    "wall_s": 7.384243413999911,
+    "status": "ok"
+  },
+  {
+    "case": "new-Wine_11d_1193_2x1-T.json",
+    "name": "Wine",
+    "d": 11,
+    "seed": 1193,
+    "accepted": 2,
+    "geometric_probes": 2,
+    "training_point_probes": 1060,
+    "test_n": 36,
+    "final_graph_error_prediction": true,
+    "steps": [
+      {
+        "edge": {
+          "l": 0,
+          "i": 1,
+          "j": 5,
+          "delta": "2"
+        },
+        "delta": 2,
+        "peak": "18602",
+        "geometry": [
+          [
+            "1/2",
+            "9301"
+          ],
+          [
+            "1",
+            "18602"
+          ]
+        ],
+        "endpoint": "18602"
+      },
+      {
+        "edge": {
+          "l": 1,
+          "i": 0,
+          "j": 0
+        },
+        "delta": 32,
+        "peak": "383115264",
+        "geometry": [],
+        "endpoint": "383115264"
+      }
+    ],
+    "wall_s": 12.163036087999899,
+    "status": "ok"
+  }
+]
