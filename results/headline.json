@@ -75,10 +75,8 @@
     "sha256": "0c286fec9fa69bf30569390e14be07753cfdf422f58d8e9e690c547511757a23"
    }
   ],
-  "commit": "75816375b223772985fded7bbd44f05f085c0e49",
-  "now": "2026-12-29T04:22:44+00:00",
-  "mode": "exploratory",
-  "study": "explore/2026-12-29-headline-recomputation.md",
+  "commit": "c96d0836989f15d4ade53998d7e1587e3dd5ddf1",
+  "now": "2026-12-29T04:22:50+00:00",
   "osaudit": "0.9.0"
  }
 }
