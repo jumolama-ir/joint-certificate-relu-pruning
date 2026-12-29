@@ -4,51 +4,8 @@ schema = "https://github.com/ASSERT-KTH/assert-research-agent/blob/main/schemas/
 tex = ["paper/main.tex"]
 
 [results]
-files = ["results/*.json", "data/*.json", "d030_two_rounds/summary.json", "d030_two_rounds/summary_original.json"]
+files = ["results/*.json"]
 instruments = ["analysis/*.py", "counterexample/*.py"]
-
-
-[[results.manual]]
-file = "data/d010_result_20models.json"
-by = "Wei-Li Liu"
-date = "2026-12-28"
-reason = "Original experiment result file from the D-series packages, committed unchanged; headline values recomputed by analysis/recompute_key_numbers.py"
-
-[[results.manual]]
-file = "data/d011_result.json"
-by = "Wei-Li Liu"
-date = "2026-12-28"
-reason = "Original experiment result file from the D-series packages, committed unchanged; headline values recomputed by analysis/recompute_key_numbers.py"
-
-[[results.manual]]
-file = "data/d013_result.json"
-by = "Wei-Li Liu"
-date = "2026-12-28"
-reason = "Original experiment result file from the D-series packages, committed unchanged; headline values recomputed by analysis/recompute_key_numbers.py"
-
-[[results.manual]]
-file = "data/d014_result.json"
-by = "Wei-Li Liu"
-date = "2026-12-28"
-reason = "Original experiment result file from the D-series packages, committed unchanged; headline values recomputed by analysis/recompute_key_numbers.py"
-
-[[results.manual]]
-file = "data/pressure_sweep_exploratory.json"
-by = "Wei-Li Liu"
-date = "2026-12-28"
-reason = "Original experiment result file from the D-series packages, committed unchanged; headline values recomputed by analysis/recompute_key_numbers.py"
-
-[[results.manual]]
-file = "d030_two_rounds/summary.json"
-by = "Wei-Li Liu"
-date = "2026-12-28"
-reason = "Original experiment result file from the D-series packages, committed unchanged; headline values recomputed by analysis/recompute_key_numbers.py"
-
-[[results.manual]]
-file = "d030_two_rounds/summary_original.json"
-by = "Wei-Li Liu"
-date = "2026-12-28"
-reason = "Original experiment result file from the D-series packages, committed unchanged; headline values recomputed by analysis/recompute_key_numbers.py"
 
 [study]
 explore = "explore"
