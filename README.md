@@ -3,6 +3,7 @@
 Open-science repository for the paper by Wei-Li Liu (劉維立).
 Preprint (bilingual, v7, 55 pages): Zenodo DOI [10.5281/zenodo.25735987](https://doi.org/10.5281/zenodo.25735987), CC BY 4.0.
 Paper sources: `paper/main.tex`, `paper/fig1.png`, `paper/Liu_Joint_Certificate_Bilingual_v7.pdf`.
+Explainer comic (Chinese + English, 21 pages): [`comic/`](comic/README.md) — 《AI神經網路修剪術》/ *The Art of Pruning AI Neural Networks*.
 
 ## Paper numbers -> evidence (traceability map)
 
