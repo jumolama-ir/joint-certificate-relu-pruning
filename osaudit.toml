@@ -8,6 +8,5 @@ files = ["results/*.json"]
 instruments = ["analysis/*.py", "counterexample/*.py"]
 
 [study]
-explore = "explore"
 results = "results"
 report = ["README.md"]
