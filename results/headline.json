@@ -1,0 +1,40 @@
+{
+ "d010_models": 20,
+ "d010_cert_macro_percent": 82.84722222222223,
+ "d010_magnitude_macro_percent": 74.56140350877193,
+ "d010_mean_paired_diff_pp": 8.285818713450293,
+ "d010_median_paired_diff_pp": 0.0,
+ "d030_round1_b_to_t_percent": 7.972108206238504,
+ "d030_round1_r_to_t_percent": 8.064794391863028,
+ "d030_round1_b_to_r_percent": -0.10081685792882045,
+ "d030_round2_b_to_t_percent": 5.668983673579575,
+ "d030_round2_r_to_t_percent": 7.1377107030695335,
+ "d030_round2_b_to_r_percent": -1.5816183734105982,
+ "provenance": {
+  "schema": "https://github.com/ASSERT-KTH/assert-research-agent/blob/main/schemas/provenance-v1.json",
+  "command": [
+   "python3",
+   "analysis/headline_results.py"
+  ],
+  "cwd": ".",
+  "inputs": [
+   {
+    "path": "data/d010_result_20models.json",
+    "sha256": "55115224d93b11fc415e2f5638aba26a9f0d34aa1c469acf35aad3602c463ad0"
+   },
+   {
+    "path": "d030_two_rounds/summary_original.json",
+    "sha256": "55f0871f0dd581198364c08dda53c643ba7e7861323b104f4dd078b90e5a20d9"
+   },
+   {
+    "path": "d030_two_rounds/summary.json",
+    "sha256": "0c286fec9fa69bf30569390e14be07753cfdf422f58d8e9e690c547511757a23"
+   }
+  ],
+  "commit": "4411d1a020568f3b31650b40fe2c8e1b23050555",
+  "now": "2026-12-29T04:18:18+00:00",
+  "mode": "exploratory",
+  "study": "explore/2026-12-29-headline-recomputation.md",
+  "osaudit": "0.9.0"
+ }
+}
